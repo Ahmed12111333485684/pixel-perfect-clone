@@ -21,6 +21,7 @@ import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Money } from "@/components/icons/RiyalIcon";
 import { contractStatusTone, formatDate } from "@/lib/format";
+import { matchesQuery } from "@/lib/search";
 import { FormField } from "./app.owners";
 
 const STATUSES: ContractStatus[] = ["Active", "Expired", "Terminated", "Pending"];
@@ -128,17 +129,16 @@ function ContractsPage() {
 
   const filteredContracts = useMemo(() => {
     if (!search.trim()) return list.data ?? [];
-    const lowerSearch = search.toLowerCase();
-    return (list.data ?? []).filter((contract) => {
-      const deedMatch = contract.deedNumber.toLowerCase().includes(lowerSearch);
-      const propMatch = (propertyLabelById.get(contract.propertyId) ?? "")
-        .toLowerCase()
-        .includes(lowerSearch);
-      const tenantMatch = (tenantLabelById.get(contract.tenantId) ?? "")
-        .toLowerCase()
-        .includes(lowerSearch);
-      return deedMatch || propMatch || tenantMatch;
-    });
+    return (list.data ?? []).filter((contract) =>
+      matchesQuery(
+        [
+          contract.deedNumber,
+          propertyLabelById.get(contract.propertyId) ?? "",
+          tenantLabelById.get(contract.tenantId) ?? "",
+        ],
+        search,
+      ),
+    );
   }, [list.data, search, propertyLabelById, tenantLabelById]);
 
   return (

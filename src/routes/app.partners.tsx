@@ -24,6 +24,7 @@ import { PartnerDialog, FormField } from "@/components/partners/PartnerDialog";
 import { ImagePlus, KeyRound, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/format";
+import { matchesTextOrPhoneQuery } from "@/lib/search";
 
 export const Route = createFileRoute("/app/partners")({
   component: PartnersPage,
@@ -214,18 +215,20 @@ function PartnersPage() {
   const filtered = useMemo(() => {
     let result = list.data ?? [];
     if (search.trim()) {
-      const lower = search.toLowerCase();
-      result = result.filter((p) => {
-        return (
-          p.fullName.toLowerCase().includes(lower) ||
-          (p.phone ?? "").toLowerCase().includes(lower) ||
-          (p.falLicenseNumber ?? "").toLowerCase().includes(lower) ||
-          (p.commercialRegistrationNumber ?? "").toLowerCase().includes(lower) ||
-          (p.location ?? "").toLowerCase().includes(lower) ||
-          (p.email ?? "").toLowerCase().includes(lower) ||
-          (p.nationalId ?? "").toLowerCase().includes(lower)
-        );
-      });
+      result = result.filter((p) =>
+        matchesTextOrPhoneQuery(
+          [
+            p.fullName,
+            p.falLicenseNumber,
+            p.commercialRegistrationNumber,
+            p.location,
+            p.email,
+            p.nationalId,
+          ],
+          [p.phone],
+          search,
+        ),
+      );
     }
 
     result = [...result].sort((a, b) => {

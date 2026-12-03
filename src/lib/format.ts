@@ -1,4 +1,17 @@
+import i18n from "@/lib/i18n";
 import type { PropertyStatus, ContractStatus, PaymentStatusT, LeadStatus } from "@/lib/api";
+
+/**
+ * Locale used for formatting. Follows the app language (not the OS locale) so
+ * every user sees the same output, and forces Latin digits / Gregorian dates so
+ * it never depends on whether the machine is set to an Arabic locale.
+ */
+function appLocale(): string {
+  return i18n.language === "ar" ? "ar-SA" : "en-US";
+}
+
+const LATIN_DIGITS = { numberingSystem: "latn" } as const;
+const GREGORIAN_LATIN = { calendar: "gregory", numberingSystem: "latn" } as const;
 
 export function propertyStatusTone(s: PropertyStatus) {
   return s === "Approved"
@@ -34,7 +47,7 @@ export function leadStatusTone(s: LeadStatus) {
 export function formatDate(d?: string | null) {
   if (!d) return "—";
   try {
-    return new Date(d).toLocaleDateString();
+    return new Date(d).toLocaleDateString(appLocale(), GREGORIAN_LATIN);
   } catch {
     return d;
   }
@@ -42,7 +55,7 @@ export function formatDate(d?: string | null) {
 export function formatDateTime(d?: string | null) {
   if (!d) return "—";
   try {
-    return new Date(d).toLocaleString();
+    return new Date(d).toLocaleString(appLocale(), GREGORIAN_LATIN);
   } catch {
     return d;
   }
@@ -50,7 +63,8 @@ export function formatDateTime(d?: string | null) {
 export function formatDateTime12h(d?: string | null) {
   if (!d) return "—";
   try {
-    return new Date(d).toLocaleString(undefined, {
+    return new Date(d).toLocaleString(appLocale(), {
+      ...GREGORIAN_LATIN,
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
@@ -62,11 +76,24 @@ export function formatDateTime12h(d?: string | null) {
     return d;
   }
 }
+export function formatNumber(n: number | undefined | null) {
+  if (n === undefined || n === null || !Number.isFinite(Number(n))) return "—";
+  return new Intl.NumberFormat(appLocale(), LATIN_DIGITS).format(Number(n));
+}
 export function formatMoney(n: number | undefined | null) {
   if (n === undefined || n === null) return "—";
-  return new Intl.NumberFormat(undefined, {
+  return new Intl.NumberFormat(appLocale(), {
+    ...LATIN_DIGITS,
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
+  }).format(Number(n));
+}
+export function formatCurrency(n: number | undefined | null, currency = "SAR") {
+  if (n === undefined || n === null || !Number.isFinite(Number(n))) return "—";
+  return new Intl.NumberFormat(appLocale(), {
+    ...LATIN_DIGITS,
+    style: "currency",
+    currency,
   }).format(Number(n));
 }
 

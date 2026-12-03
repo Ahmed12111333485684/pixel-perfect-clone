@@ -20,6 +20,7 @@ import { FormDialog, ConfirmDialog } from "@/components/FormDialog";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/format";
+import { matchesTextOrPhoneQuery } from "@/lib/search";
 import { FormField } from "./app.owners";
 
 interface Person {
@@ -87,14 +88,13 @@ export function PeopleResource({ resource, queryKey, titleKey }: PeopleResourceC
 
   const filteredPeople = useMemo(() => {
     if (!search.trim()) return list.data ?? [];
-    const lowerSearch = search.toLowerCase();
-    return (list.data ?? []).filter((person) => {
-      const nameMatch = person.fullName.toLowerCase().includes(lowerSearch);
-      const phoneMatch = person.phone.toLowerCase().includes(lowerSearch);
-      const emailMatch = person.email.toLowerCase().includes(lowerSearch);
-      const nidMatch = person.nationalId.toLowerCase().includes(lowerSearch);
-      return nameMatch || phoneMatch || emailMatch || nidMatch;
-    });
+    return (list.data ?? []).filter((person) =>
+      matchesTextOrPhoneQuery(
+        [person.fullName, person.email, person.nationalId],
+        [person.phone],
+        search,
+      ),
+    );
   }, [list.data, search]);
 
   return (
@@ -241,13 +241,13 @@ function TenantsPage() {
 
   const filteredTenants = useMemo(() => {
     if (!search.trim()) return tenants.data ?? [];
-    const lowerSearch = search.toLowerCase();
-    return (tenants.data ?? []).filter((tenant) => {
-      const property = tenant.propertyName ?? "";
-      return [tenant.fullName, tenant.phone, tenant.email, tenant.nationalId, property].some(
-        (value) => value.toLowerCase().includes(lowerSearch),
-      );
-    });
+    return (tenants.data ?? []).filter((tenant) =>
+      matchesTextOrPhoneQuery(
+        [tenant.fullName, tenant.email, tenant.nationalId, tenant.propertyName],
+        [tenant.phone],
+        search,
+      ),
+    );
   }, [tenants.data, search]);
 
   const columns: Column<Tenant>[] = [

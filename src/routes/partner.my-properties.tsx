@@ -9,6 +9,7 @@ import { PageHeader, StatusBadge } from "@/components/PageHeader";
 import { DataTable, type Column } from "@/components/DataTable";
 import { Input } from "@/components/ui/input";
 import { formatDateTime } from "@/lib/format";
+import { matchesQuery } from "@/lib/search";
 
 export const Route = createFileRoute("/partner/my-properties")({
   component: () => (
@@ -76,16 +77,18 @@ function PartnerMyPropertiesPage() {
 
   const filtered = useMemo(() => {
     if (!search.trim()) return list.data ?? [];
-    const lower = search.toLowerCase();
-    return (list.data ?? []).filter((record) => {
-      return (
-        (record.ownerName ?? "").toLowerCase().includes(lower) ||
-        (record.deedNumber ?? "").toLowerCase().includes(lower) ||
-        (record.location ?? "").toLowerCase().includes(lower) ||
-        (record.propertyType ?? "").toLowerCase().includes(lower) ||
-        (record.propertyStatus ?? "").toLowerCase().includes(lower)
-      );
-    });
+    return (list.data ?? []).filter((record) =>
+      matchesQuery(
+        [
+          record.ownerName,
+          record.deedNumber,
+          record.location,
+          record.propertyType,
+          record.propertyStatus,
+        ],
+        search,
+      ),
+    );
   }, [list.data, search]);
 
   if (!auth.isPartner) {

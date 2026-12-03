@@ -21,6 +21,7 @@ import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Money } from "@/components/icons/RiyalIcon";
 import { formatDate } from "@/lib/format";
+import { matchesQuery } from "@/lib/search";
 
 export const Route = createFileRoute("/app/sales")({ component: SalesPage });
 
@@ -95,17 +96,16 @@ function SalesPage() {
 
   const filteredSales = useMemo(() => {
     if (!search.trim()) return list.data ?? [];
-    const lowerSearch = search.toLowerCase();
-    return (list.data ?? []).filter((sale) => {
-      const deedMatch = sale.deedNumber.toLowerCase().includes(lowerSearch);
-      const propMatch = (propertyLabelById.get(sale.propertyId) ?? "")
-        .toLowerCase()
-        .includes(lowerSearch);
-      const buyerMatch = (buyerLabelById.get(sale.buyerClientId) ?? "")
-        .toLowerCase()
-        .includes(lowerSearch);
-      return deedMatch || propMatch || buyerMatch;
-    });
+    return (list.data ?? []).filter((sale) =>
+      matchesQuery(
+        [
+          sale.deedNumber,
+          propertyLabelById.get(sale.propertyId) ?? "",
+          buyerLabelById.get(sale.buyerClientId) ?? "",
+        ],
+        search,
+      ),
+    );
   }, [list.data, search, propertyLabelById, buyerLabelById]);
 
   const [pid, setPid] = useState("");

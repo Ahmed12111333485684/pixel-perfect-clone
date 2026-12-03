@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchesQuery, matchesTextOrPhoneQuery } from "./search";
+import { matchesQuery, matchesTextOrPhoneQuery, parseAmount } from "./search";
 
 describe("matchesTextOrPhoneQuery", () => {
   const phones = ["+966 551620530"];
@@ -34,6 +34,12 @@ describe("matchesTextOrPhoneQuery", () => {
     expect(matchesTextOrPhoneQuery(["راكان"], phones, "   ")).toBe(true);
   });
 
+  it("matches Arabic-Indic / Persian digits typed on an Arabic locale", () => {
+    expect(matchesTextOrPhoneQuery(["راكان"], phones, "٠٥٥١٦٢٠٥٣٠")).toBe(true);
+    expect(matchesTextOrPhoneQuery(["راكان"], phones, "۰۵۵۱۶۲۰۵۳۰")).toBe(true);
+    expect(matchesQuery(["حي القادسية ١"], "القادسية 1")).toBe(true);
+  });
+
   it("is never stricter than the plain text search", () => {
     const values = ["راكان", "+966 551620530", "RB12"];
     const queries = [
@@ -54,5 +60,14 @@ describe("matchesTextOrPhoneQuery", () => {
       expect(combined, `query: ${query}`).toBe(plain || combined);
       if (plain) expect(combined, `query: ${query}`).toBe(true);
     }
+  });
+});
+
+describe("parseAmount", () => {
+  it("parses Arabic-Indic digits and separators", () => {
+    expect(parseAmount("١٬٥٠٠٫٥")).toBe(1500.5);
+    expect(parseAmount("۱۵۰۰")).toBe(1500);
+    expect(parseAmount("1,500,000")).toBe(1500000);
+    expect(parseAmount("")).toBeNull();
   });
 });

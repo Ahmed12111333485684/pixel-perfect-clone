@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef } from "react";
+import { toAsciiDigits } from "./digits";
 import { matchesPhoneQuery } from "./phone";
 
 /**
@@ -9,11 +10,12 @@ import { matchesPhoneQuery } from "./phone";
 /**
  * Lowercases and strips ALL whitespace so "ابها   الجديدة" matches "ابهاالجديدة"
  * and "0505 123 4567" matches "05051234567". Arabic alef/hamza variants are
- * normalized to a single form for forgiving matching. Dashes are preserved so
+ * normalized to a single form for forgiving matching. Arabic-Indic / Persian
+ * digits are converted to ASCII so "١٢٣" matches "123". Dashes are preserved so
  * offer codes like "RW-12" stay distinct from "RW12".
  */
 export function normalizeForSearch(value: string | null | undefined): string {
-  return (value ?? "")
+  return toAsciiDigits(value ?? "")
     .toLowerCase()
     .replace(/[أإآ]/g, "ا")
     .replace(/ة/g, "ه")
@@ -76,7 +78,7 @@ export function matchesTextOrPhoneQuery(
  */
 export function parseAmount(value: string | null | undefined): number | null {
   if (!value) return null;
-  const cleaned = String(value)
+  const cleaned = toAsciiDigits(String(value))
     .replace(/[^\d.,]/g, "")
     .replace(/,/g, "");
   // Number("") is 0, which would silently turn unparseable values into a zero

@@ -23,7 +23,7 @@ import { MediaLightbox } from "@/components/MediaLightbox";
 import { FileManager, type PhotoDraft } from "@/components/FileManager";
 import { ImagePlus, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatNumber } from "@/lib/format";
 
 export const Route = createFileRoute("/app/expenses")({
   component: ExpensesPage,
@@ -180,7 +180,7 @@ function ExpensesPage() {
     {
       key: "amount",
       header: t("expenses.amount"),
-      cell: (row) => row.amount.toLocaleString(),
+      cell: (row) => formatNumber(row.amount),
       sortable: true,
     },
     {
@@ -294,7 +294,7 @@ function ExpensesPage() {
       <div className="mb-6 grid gap-3 sm:grid-cols-2">
         <div className="rounded-xl border border-border bg-card p-4">
           <p className="text-xs text-muted-foreground">{t("expenses.totalAmount")}</p>
-          <p className="text-2xl font-bold">{expenseStats.totalAmount.toLocaleString()}</p>
+          <p className="text-2xl font-bold">{formatNumber(expenseStats.totalAmount)}</p>
         </div>
         <div className="rounded-xl border border-border bg-card p-4">
           <p className="text-xs text-muted-foreground">{t("expenses.recordCount")}</p>

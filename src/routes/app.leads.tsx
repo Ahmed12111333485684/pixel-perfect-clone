@@ -44,7 +44,8 @@ import {
   X,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { leadStatusTone, formatDateTime } from "@/lib/format";
+import { leadStatusTone, formatDateTime, formatCurrency } from "@/lib/format";
+import { matchesTextOrPhoneQuery } from "@/lib/search";
 import { localizePropertyType } from "@/lib/property-types";
 import { toast } from "sonner";
 
@@ -279,28 +280,30 @@ function LeadsPage() {
   });
 
   const filteredLeads = useMemo(() => {
-    const lowerSearch = search.trim().toLowerCase();
+    const hasQuery = !!search.trim();
     return (list.data ?? []).filter((lead) => {
       const intentMatch = intent === "all" || lead.intent === intent;
       const statusMatch = status === "all" || lead.status === status;
-      if (!lowerSearch) return intentMatch && statusMatch;
+      if (!hasQuery) return intentMatch && statusMatch;
 
-      const searchMatch = [
-        lead.propertyName,
-        lead.propertyAddress,
-        lead.propertyCategory,
-        lead.fullName,
-        lead.phone,
-        lead.email,
-        lead.ownerNationalId,
-        lead.deedNumber,
-        lead.partnerName,
-        lead.propertyId == null ? "" : String(lead.propertyId),
-        lead.commercialListingId == null ? "" : String(lead.commercialListingId),
-        lead.city,
-        lead.district,
-      ].some((value) => !!value && value.toLowerCase().includes(lowerSearch))
-      // .some((value) => value.toLowerCase().includes(lowerSearch));
+      const searchMatch = matchesTextOrPhoneQuery(
+        [
+          lead.propertyName,
+          lead.propertyAddress,
+          lead.propertyCategory,
+          lead.fullName,
+          lead.email,
+          lead.ownerNationalId,
+          lead.deedNumber,
+          lead.partnerName,
+          lead.propertyId == null ? "" : String(lead.propertyId),
+          lead.commercialListingId == null ? "" : String(lead.commercialListingId),
+          lead.city,
+          lead.district,
+        ],
+        [lead.phone],
+        search,
+      );
 
       return intentMatch && statusMatch && searchMatch;
     });
@@ -500,10 +503,7 @@ function LeadsPage() {
                   </span>
                   <div className="font-medium">
                     {selected.listedPrice
-                      ? new Intl.NumberFormat(undefined, {
-                        style: "currency",
-                        currency: "SAR",
-                      }).format(selected.listedPrice)
+                      ? formatCurrency(selected.listedPrice, "SAR")
                       : t("common.notProvided")}
                   </div>
                 </div>

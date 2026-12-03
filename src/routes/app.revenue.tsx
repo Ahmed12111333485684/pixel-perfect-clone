@@ -31,7 +31,7 @@ import { PhoneField } from "@/components/form/PhoneField";
 import { ComboboxField } from "@/components/form/ComboboxField";
 import { ImagePlus, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatNumber } from "@/lib/format";
 
 export const Route = createFileRoute("/app/revenue")({
   component: RevenuePage,
@@ -251,13 +251,13 @@ function RevenuePage() {
     {
       key: "amount",
       header: t("revenue.amount"),
-      cell: (row) => row.amount.toLocaleString(),
+      cell: (row) => formatNumber(row.amount),
       sortable: true,
     },
     {
       key: "officeNet",
       header: t("revenue.officeNet"),
-      cell: (row) => row.officeNet.toLocaleString(),
+      cell: (row) => formatNumber(row.officeNet),
       sortable: true,
     },
     {
@@ -371,11 +371,11 @@ function RevenuePage() {
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-border bg-card p-4">
           <p className="text-xs text-muted-foreground">{t("revenue.totalAmount")}</p>
-          <p className="text-2xl font-bold">{revenueStats.totalAmount.toLocaleString()}</p>
+          <p className="text-2xl font-bold">{formatNumber(revenueStats.totalAmount)}</p>
         </div>
         <div className="rounded-xl border border-border bg-card p-4">
           <p className="text-xs text-muted-foreground">{t("revenue.totalOfficeNet")}</p>
-          <p className="text-2xl font-bold">{revenueStats.totalOfficeNet.toLocaleString()}</p>
+          <p className="text-2xl font-bold">{formatNumber(revenueStats.totalOfficeNet)}</p>
         </div>
         <div className="rounded-xl border border-border bg-card p-4">
           <p className="text-xs text-muted-foreground">{t("revenue.recordCount")}</p>

@@ -36,6 +36,7 @@ function toDistrict(d: string | string[] | null | undefined): string {
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { propertyStatusTone, formatDate } from "@/lib/format";
+import { matchesQuery } from "@/lib/search";
 import { PROPERTY_TYPES, localizePropertyType } from "@/lib/property-types";
 
 const STATUSES: PropertyStatus[] = ["Pending", "Approved", "Rejected", "Sold"];
@@ -264,14 +265,9 @@ function PropertiesPage() {
 
   const filteredProperties = useMemo(() => {
     if (!search.trim()) return list.data ?? [];
-    const lowerSearch = search.toLowerCase();
-    return (list.data ?? []).filter((property) => {
-      const nameMatch = property.name.toLowerCase().includes(lowerSearch);
-      const addressMatch = property.address.toLowerCase().includes(lowerSearch);
-      const typeMatch = property.type.toLowerCase().includes(lowerSearch);
-      const deedMatch = (property.deedNumber ?? "").toLowerCase().includes(lowerSearch);
-      return nameMatch || addressMatch || typeMatch || deedMatch;
-    });
+    return (list.data ?? []).filter((property) =>
+      matchesQuery([property.name, property.address, property.type, property.deedNumber], search),
+    );
   }, [list.data, search]);
 
   const navigate = useNavigate();

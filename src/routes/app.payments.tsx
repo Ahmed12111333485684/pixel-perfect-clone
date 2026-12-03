@@ -21,6 +21,7 @@ import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Money } from "@/components/icons/RiyalIcon";
 import { paymentStatusTone, formatDate } from "@/lib/format";
+import { matchesQuery } from "@/lib/search";
 
 const STATUSES: PaymentStatusT[] = ["Pending", "Paid", "Overdue"];
 
@@ -96,15 +97,16 @@ function PaymentsPage() {
 
   const filteredPayments = useMemo(() => {
     if (!search.trim()) return list.data ?? [];
-    const lowerSearch = search.toLowerCase();
-    return (list.data ?? []).filter((payment) => {
-      const contractMatch = (contractLabelById.get(payment.contractId) ?? "")
-        .toLowerCase()
-        .includes(lowerSearch);
-      const dueDateMatch = formatDate(payment.dueDate).toLowerCase().includes(lowerSearch);
-      const statusMatch = t(`paymentStatus.${payment.status}`).toLowerCase().includes(lowerSearch);
-      return contractMatch || dueDateMatch || statusMatch;
-    });
+    return (list.data ?? []).filter((payment) =>
+      matchesQuery(
+        [
+          contractLabelById.get(payment.contractId) ?? "",
+          formatDate(payment.dueDate),
+          t(`paymentStatus.${payment.status}`),
+        ],
+        search,
+      ),
+    );
   }, [list.data, search, contractLabelById, t]);
 
   return (

@@ -13,6 +13,7 @@ import { PublicFooter } from "@/components/PublicFooter";
 import { MediaPreview } from "@/components/MediaPreview";
 import { formatDate } from "@/lib/format";
 import { parseAmount, normalizeForSearch, matchesQuery, useUrlSearchState } from "@/lib/search";
+import { toAsciiDigits } from "@/lib/digits";
 import { getPropertyTypeFilterOptions, matchesPropertyType } from "@/lib/property-types";
 import { getFriendlyErrorMessage } from "@/lib/errorUtils";
 import { usePageSize } from "@/hooks/use-page-size";
@@ -453,11 +454,11 @@ function AvailablePropertiesPage() {
                 </Label>
                 <Input
                   id="minBudget"
-                  type="number"
-                  min="0"
+                  type="text"
+                  inputMode="numeric"
                   placeholder="0"
                   value={minBudget}
-                  onChange={(e) => setMinBudget(e.target.value)}
+                  onChange={(e) => setMinBudget(toAsciiDigits(e.target.value))}
                   className="mt-1 w-full"
                 />
               </div>
@@ -467,11 +468,11 @@ function AvailablePropertiesPage() {
                 </Label>
                 <Input
                   id="maxBudget"
-                  type="number"
-                  min="0"
+                  type="text"
+                  inputMode="numeric"
                   placeholder="50000"
                   value={maxBudget}
-                  onChange={(e) => setMaxBudget(e.target.value)}
+                  onChange={(e) => setMaxBudget(toAsciiDigits(e.target.value))}
                   className="mt-1 w-full"
                 />
               </div>

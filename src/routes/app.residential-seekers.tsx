@@ -18,7 +18,7 @@ import { getFriendlyErrorMessage } from "@/lib/errorUtils";
 import { syncCreated, syncUpdated, syncRemoved } from "@/lib/queryCache";
 import { PartnerDialog } from "@/components/partners/PartnerDialog";
 import { useAuth } from "@/lib/auth";
-import { todayLocal, todayLocalDdMmYyyy, formatDateTime12h } from "@/lib/format";
+import { todayLocal, todayLocalDdMmYyyy, formatDateTime12h, formatNumber } from "@/lib/format";
 import { exportToExcel, type ExcelColumn } from "@/lib/excelExport";
 import { usePageSize } from "@/hooks/use-page-size";
 import { useSuggestionShuffle } from "@/hooks/use-suggestion-shuffle";
@@ -63,6 +63,7 @@ import {
   normalizeForSearch,
   parseAmount,
 } from "@/lib/search";
+import { toAsciiDigits } from "@/lib/digits";
 
 export const Route = createFileRoute("/app/residential-seekers")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -928,11 +929,11 @@ function ResidentialSeekersPage() {
               </Label>
               <Input
                 id="maxBudget"
-                type="number"
-                min="0"
+                type="text"
+                inputMode="numeric"
                 placeholder="0"
                 value={maxBudget}
-                onChange={(e) => setMaxBudget(e.target.value)}
+                onChange={(e) => setMaxBudget(toAsciiDigits(e.target.value))}
                 className="mt-1 w-full"
               />
             </div>
@@ -1803,7 +1804,7 @@ function ResidentialSeekerDialog({
                         {(property.rentPrice ?? property.salePrice) != null && (
                           <span className="inline-flex items-center gap-1">
                             <RiyalIcon className="h-3.5 w-3.5" />
-                            {(property.rentPrice ?? property.salePrice)!.toLocaleString()}
+                            {formatNumber((property.rentPrice ?? property.salePrice)!)}
                           </span>
                         )}
                       </div>

@@ -41,7 +41,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Money } from "@/components/icons/RiyalIcon";
-import { formatMoney, formatDate, todayLocal } from "@/lib/format";
+import { formatMoney, formatDate, formatNumber, todayLocal } from "@/lib/format";
 import {
   ResponsiveContainer,
   AreaChart,
@@ -1349,7 +1349,7 @@ function ChartTooltip({
             />
             <span className="text-muted-foreground">{p.name}:</span>
             <span className="font-medium tabular-nums">
-              {typeof p.value === "number" && p.value >= 1000 ? p.value.toLocaleString() : p.value}
+              {typeof p.value === "number" && p.value >= 1000 ? formatNumber(p.value) : p.value}
             </span>
           </div>
         ))}

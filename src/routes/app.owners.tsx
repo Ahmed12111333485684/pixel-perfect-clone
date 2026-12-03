@@ -14,6 +14,7 @@ import { FormDialog, ConfirmDialog } from "@/components/FormDialog";
 import { Plus, KeyRound, BarChart3 } from "lucide-react";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/format";
+import { matchesTextOrPhoneQuery } from "@/lib/search";
 
 export const Route = createFileRoute("/app/owners")({
   component: OwnersPage,
@@ -105,14 +106,13 @@ function OwnersPage() {
   const filteredOwners = useMemo(() => {
     let result = list.data ?? [];
     if (search.trim()) {
-      const lowerSearch = search.toLowerCase();
-      result = result.filter((owner) => {
-        const nameMatch = (owner.fullName || "").toLowerCase().includes(lowerSearch);
-        const phoneMatch = (owner.phone || "").toLowerCase().includes(lowerSearch);
-        const emailMatch = (owner.email || "").toLowerCase().includes(lowerSearch);
-        const nidMatch = (owner.nationalId || "").toLowerCase().includes(lowerSearch);
-        return nameMatch || phoneMatch || emailMatch || nidMatch;
-      });
+      result = result.filter((owner) =>
+        matchesTextOrPhoneQuery(
+          [owner.fullName, owner.email, owner.nationalId],
+          [owner.phone],
+          search,
+        ),
+      );
     }
 
     result = [...result].sort((a, b) => {

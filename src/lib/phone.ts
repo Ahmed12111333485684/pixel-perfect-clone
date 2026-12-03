@@ -1,4 +1,5 @@
 import { COUNTRY_CODE_DIGITS } from "./countryCodes";
+import { toAsciiDigits } from "./digits";
 
 /**
  * Canonicalizes a phone number: digits only, then normalizes international /
@@ -14,7 +15,7 @@ import { COUNTRY_CODE_DIGITS } from "./countryCodes";
  * anything else passes through untouched.
  */
 export function normalizePhone(value: string | null | undefined): string {
-  const raw = (value ?? "").replace(/\s+/g, "");
+  const raw = toAsciiDigits(value ?? "").replace(/\s+/g, "");
   const digits = raw.replace(/\D+/g, "");
   if (!digits) return "";
 

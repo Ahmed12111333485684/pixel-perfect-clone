@@ -17,6 +17,7 @@ import { FileManager, type PhotoDraft } from "@/components/FileManager";
 import { ImagePlus, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/format";
+import { matchesQuery } from "@/lib/search";
 
 export const Route = createFileRoute("/app/amenities")({
   component: AmenitiesPage,
@@ -135,12 +136,9 @@ function AmenitiesPage() {
 
   const filteredAmenities = useMemo(() => {
     if (!search.trim()) return list.data ?? [];
-    const lowerSearch = search.toLowerCase();
-    return (list.data ?? []).filter((amenity) => {
-      const nameMatch = amenity.name.toLowerCase().includes(lowerSearch);
-      const descriptionMatch = (amenity.description ?? "").toLowerCase().includes(lowerSearch);
-      return nameMatch || descriptionMatch;
-    });
+    return (list.data ?? []).filter((amenity) =>
+      matchesQuery([amenity.name, amenity.description], search),
+    );
   }, [list.data, search]);
 
   return (
