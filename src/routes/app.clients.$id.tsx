@@ -449,6 +449,7 @@ const ENUM_FIELD_MAP: Record<string, { namespace: string; map: Record<string, st
     namespace: "propertyType",
     map: {
       apartment: "Apartment",
+      furnishedapartment: "FurnishedApartment",
       villa: "Villa",
       office: "Office",
       land: "Land",

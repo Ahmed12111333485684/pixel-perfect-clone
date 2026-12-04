@@ -179,6 +179,7 @@ function normalizeListingType(value: string | null | undefined): ListingTypeValu
 
 type PropertyTypeKey =
   | "Apartment"
+  | "FurnishedApartment"
   | "Shop"
   | "Office"
   | "Showroom"
@@ -196,6 +197,7 @@ function listingCategoryToArabic(cat: string): string {
 function normalizePropertyType(value: string | null | undefined): PropertyTypeKey | "" {
   const v = normalizeValue(value).toLowerCase();
   if (v === "شقة" || v === "apartment") return "Apartment";
+  if (v === "شقة مفروشة" || v === "furnished apartment" || v === "furnishedapartment") return "FurnishedApartment";
   if (v === "محل" || v === "shop") return "Shop";
   if (v === "مكتب" || v === "office") return "Office";
   if (v === "معرض" || v === "showroom" || v === "gallery") return "Showroom";
@@ -208,6 +210,7 @@ function normalizePropertyType(value: string | null | undefined): PropertyTypeKe
   // If value already matches a key (case-insensitive), return it normalized
   const mapping: Record<string, PropertyTypeKey> = {
     apartment: "Apartment",
+    furnishedapartment: "FurnishedApartment",
     shop: "Shop",
     office: "Office",
     showroom: "Showroom",

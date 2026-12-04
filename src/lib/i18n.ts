@@ -441,6 +441,7 @@ const en = {
   },
   propertyType: {
     Apartment: "Apartment",
+    FurnishedApartment: "Furnished apartment",
     Villa: "Villa",
     Office: "Office",
     Land: "Land",
@@ -1283,6 +1284,7 @@ const ar = {
   },
   propertyType: {
     Apartment: "شقة",
+    FurnishedApartment: "شقة مفروشة",
     Villa: "فيلا",
     Office: "مكتب",
     Land: "أرض",
