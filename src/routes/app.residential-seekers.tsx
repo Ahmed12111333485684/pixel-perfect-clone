@@ -7,6 +7,7 @@ import {
   api,
   resolveApiAssetUrl,
   createPartner,
+  uploadRecordDocument,
   type ResidentialSeeker,
   type RequestPropertySuggestion,
   fetchPartnersLookup,
@@ -35,6 +36,7 @@ import { PAYMENT_TYPES, RENTAL_PAYMENT_TYPES } from "@/lib/payment-types";
 import { PageHeader, StatusBadge } from "@/components/PageHeader";
 import { DataTable, type Column } from "@/components/DataTable";
 import { FormDialog, ConfirmDialog } from "@/components/FormDialog";
+import { RecordDocuments } from "@/components/RecordDocuments";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -333,6 +335,7 @@ function ResidentialSeekersPage() {
     }
   };
   const [creating, setCreating] = useState(false);
+  const [createDocumentDraft, setCreateDocumentDraft] = useState<File[]>([]);
   const [selected, setSelected] = useState<ResidentialSeeker | null>(null);
   const [deleting, setDeleting] = useState<ResidentialSeeker | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -457,9 +460,25 @@ function ResidentialSeekersPage() {
       const fd = new FormData(e.currentTarget);
       const payload = buildResidentialPayload(fd);
       const saved = await api<ResidentialSeeker>("/residential-seekers", { method: "POST", body: payload });
-      toast.success(t("common.created"));
+
+      const failed: string[] = [];
+      for (const file of createDocumentDraft) {
+        try {
+          await uploadRecordDocument("residential-seeker", saved.id, file);
+        } catch {
+          failed.push(file.name);
+        }
+      }
+
+      setCreateDocumentDraft([]);
       setCreating(false);
       syncCreated(qc, "residential-seekers", saved);
+
+      if (failed.length > 0) {
+        toast.error(`${t("common.documentsUploadFailed")}: ${failed.join(", ")}`);
+      } else {
+        toast.success(t("common.created"));
+      }
     } catch (error) {
       toast.error(getFriendlyErrorMessage(error, t));
     } finally {
@@ -1305,6 +1324,7 @@ function ResidentialSeekersPage() {
         submitLabel={t("common.create")}
         onSubmit={handleCreate}
         onAddPartner={() => setPartnerDialogOpen(true)}
+        onDocumentsDraftChange={setCreateDocumentDraft}
         isAdmin={isAdmin}
       />
 
@@ -1375,6 +1395,7 @@ function ResidentialSeekerDialog({
   submitLabel,
   onSubmit,
   onAddPartner,
+  onDocumentsDraftChange,
   isAdmin,
 }: {
   open: boolean;
@@ -1391,6 +1412,7 @@ function ResidentialSeekerDialog({
   submitLabel: string;
   onSubmit: (e: React.FormEvent<HTMLFormElement>) => void | Promise<void>;
   onAddPartner?: () => void;
+  onDocumentsDraftChange?: (files: File[]) => void;
   isAdmin: boolean;
 }) {
   const { t } = useTranslation();
@@ -1733,6 +1755,15 @@ function ResidentialSeekerDialog({
           id="notes"
           label={t("common.notes")}
           defaultValue={seeker?.notes}
+          readOnly={readOnly}
+        />
+      </div>
+
+      <div className="space-y-4 rounded-lg border border-border bg-muted/30 p-4">
+        <RecordDocuments
+          recordType="residential-seeker"
+          recordId={seeker?.id}
+          onDraftChange={onDocumentsDraftChange}
           readOnly={readOnly}
         />
       </div>

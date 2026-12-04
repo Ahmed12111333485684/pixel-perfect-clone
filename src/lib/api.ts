@@ -562,6 +562,22 @@ export interface CommercialListingImage {
   createdAt: string;
 }
 
+export type RecordDocumentType = "listing" | "residential-seeker";
+
+export interface RecordDocument {
+  id: number;
+  recordType: RecordDocumentType;
+  recordId: number;
+  originalFileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  title?: string | null;
+  category?: string | null;
+  sortOrder: number;
+  url: string;
+  createdAt: string;
+}
+
 export interface CommercialListingBrokerageContract {
   brokerageContract?: string | null;
   licenseNumber?: string | null;
@@ -863,6 +879,88 @@ export function deleteCommercialListingImage(listingId: number, imageId: number)
 export function setPrimaryCommercialListingImage(listingId: number, imageId: number) {
   return api(`/api/commercial-listings/${listingId}/images/${imageId}/primary`, { method: "PUT" });
 }
+
+// ============ Record document helpers ============
+
+function recordDocumentsBasePath(recordType: RecordDocumentType, recordId: number) {
+  const segment = recordType === "listing" ? "listings" : "residential-seekers";
+  return `/api/${segment}/${recordId}/documents`;
+}
+
+export function fetchRecordDocuments(recordType: RecordDocumentType, recordId: number) {
+  return api<RecordDocument[]>(recordDocumentsBasePath(recordType, recordId));
+}
+
+export function uploadRecordDocument(recordType: RecordDocumentType, recordId: number, file: File) {
+  const formData = new FormData();
+  formData.append("file", file);
+  return api<RecordDocument>(recordDocumentsBasePath(recordType, recordId), {
+    method: "POST",
+    formData,
+  });
+}
+
+export function deleteRecordDocument(recordType: RecordDocumentType, recordId: number, documentId: number) {
+  return api(`${recordDocumentsBasePath(recordType, recordId)}/${documentId}`, { method: "DELETE" });
+}
+
+function saveBlobAsFile(blob: Blob, fileName: string) {
+  const url = URL.createObjectURL(blob);
+  const anchor = window.document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  window.document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
+export async function downloadRecordDocument(
+  recordType: RecordDocumentType,
+  recordId: number,
+  document: RecordDocument,
+) {
+  const blob = await api<Blob>(`${recordDocumentsBasePath(recordType, recordId)}/${document.id}/download`, {
+    asBlob: true,
+  });
+  saveBlobAsFile(blob, document.originalFileName || `document-${document.id}`);
+}
+
+// [DOCUMENT PREVIEW] Remove this block together with the Preview button in RecordDocuments.
+const PREVIEWABLE_DOCUMENT_EXTENSIONS = [".pdf", ".jpg", ".jpeg", ".png", ".webp", ".gif", ".txt"];
+
+export function canPreviewRecordDocument(document: RecordDocument): boolean {
+  const name = (document.originalFileName || "").toLowerCase();
+  const extension = name.includes(".") ? name.slice(name.lastIndexOf(".")) : "";
+  return PREVIEWABLE_DOCUMENT_EXTENSIONS.includes(extension);
+}
+
+export async function previewRecordDocument(
+  recordType: RecordDocumentType,
+  recordId: number,
+  document: RecordDocument,
+) {
+  // Open the tab during the click so popup blockers don't reject it after the async fetch.
+  const previewWindow = window.open("", "_blank");
+
+  try {
+    const blob = await api<Blob>(`${recordDocumentsBasePath(recordType, recordId)}/${document.id}/download`, {
+      asBlob: true,
+    });
+
+    if (previewWindow) {
+      const url = URL.createObjectURL(blob);
+      previewWindow.location.href = url;
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } else {
+      saveBlobAsFile(blob, document.originalFileName || `document-${document.id}`);
+    }
+  } catch (error) {
+    previewWindow?.close();
+    throw error;
+  }
+}
+// [/DOCUMENT PREVIEW]
 
 // ============ Photo helpers (partners / users / revenue) ============
 

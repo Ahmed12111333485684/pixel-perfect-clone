@@ -76,6 +76,8 @@ export function CommercialListingImageManager({
         alt=""
         onDraftChange={setStagedDraft}
         readOnly={readOnly}
+        accept="image/*,video/*"
+        allowedKinds={["image", "video"]}
         hideTitle
       />
       {!readOnly && stagedDraft.files.length > 0 && (

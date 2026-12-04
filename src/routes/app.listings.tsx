@@ -2,7 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, fetchPartnersLookup, createPartner, fetchListingSeriesOptions, fetchListingShare, enableListingShare, disableListingShare, resolveMapCoordinates, type ListingShare, type CommercialListing, type ListingSeriesOption, type Partner, type PartnerLookup, type CommercialListingImage, type UserDto, type Amenity, type SeekerSuggestion, ApiError } from "@/lib/api";
+import { api, fetchPartnersLookup, createPartner, fetchListingSeriesOptions, fetchListingShare, enableListingShare, disableListingShare, resolveMapCoordinates, uploadCommercialListingImage, uploadRecordDocument, type ListingShare, type CommercialListing, type ListingSeriesOption, type Partner, type PartnerLookup, type CommercialListingImage, type UserDto, type Amenity, type SeekerSuggestion, ApiError } from "@/lib/api";
 import { syncCreated, syncUpdated, syncRemoved } from "@/lib/queryCache";
 import { PartnerDialog } from "@/components/partners/PartnerDialog";
 import { useAuth } from "@/lib/auth";
@@ -33,6 +33,8 @@ import { CITIES, getDistricts } from "@/lib/locations";
 import { getPropertyTypesByCategory, getPropertyTypeFilterOptions, matchesPropertyType } from "@/lib/property-types";
 import { SALE_PAYMENT_TYPES, RENTAL_PAYMENT_TYPES } from "@/lib/payment-types";
 import { CommercialListingImageManager } from "@/components/CommercialListingImageManager";
+import { FileManager } from "@/components/FileManager";
+import { RecordDocuments } from "@/components/RecordDocuments";
 import { cn } from "@/lib/utils";
 import { resolveApiAssetUrl } from "@/lib/api";
 import { MediaLightbox } from "@/components/MediaLightbox";
@@ -414,6 +416,8 @@ function CommercialListingsPage() {
   const [selected, setSelected] = useState<CommercialListing | null>(null);
   const [deleting, setDeleting] = useState<CommercialListing | null>(null);
   const [creatingUnitFor, setCreatingUnitFor] = useState<CommercialListing | null>(null);
+  const [createImageDraft, setCreateImageDraft] = useState<File[]>([]);
+  const [createDocumentDraft, setCreateDocumentDraft] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [deletingRecord, setDeletingRecord] = useState(false);
   const [viewMode, setViewMode] = useState<"card" | "table">("card");
@@ -529,11 +533,38 @@ function CommercialListingsPage() {
     setSubmitting(true);
     try {
       const fd = new FormData(e.currentTarget);
+      const isUnitCreate = Boolean(fd.get("parentId"));
       const payload = buildCommercialPayload(fd, publishing, contracts);
       const saved = await api<CommercialListing>("/listings", { method: "POST", body: payload });
-      toast.success(t("common.created"));
+
+      const failed: string[] = [];
+      if (!isUnitCreate) {
+        for (let index = 0; index < createImageDraft.length; index++) {
+          try {
+            await uploadCommercialListingImage(saved.id, createImageDraft[index], index === 0);
+          } catch {
+            failed.push(createImageDraft[index].name);
+          }
+        }
+        for (const file of createDocumentDraft) {
+          try {
+            await uploadRecordDocument("listing", saved.id, file);
+          } catch {
+            failed.push(file.name);
+          }
+        }
+      }
+
+      setCreateImageDraft([]);
+      setCreateDocumentDraft([]);
       setCreating(false);
       syncCreated(qc, "commercial-listings", saved);
+
+      if (failed.length > 0) {
+        toast.error(`${t("common.attachmentsUploadFailed")}: ${failed.join(", ")}`);
+      } else {
+        toast.success(t("common.created"));
+      }
     } catch (error) {
       if (error instanceof ApiError) {
         toast.error(error.message);
@@ -1257,6 +1288,8 @@ function CommercialListingsPage() {
         submitLabel={t("common.create")}
         onSubmit={handleCreate}
         onImagesChange={() => qc.invalidateQueries({ queryKey: ["commercial-listings"] })}
+        onCreateImagesDraftChange={setCreateImageDraft}
+        onCreateDocumentsDraftChange={setCreateDocumentDraft}
         onAddPartner={() => setPartnerDialogOpen(true)}
       />
 
@@ -1360,6 +1393,8 @@ function CommercialListingDialog({
   onSubmit,
   onAddUnit,
   onImagesChange,
+  onCreateImagesDraftChange,
+  onCreateDocumentsDraftChange,
   isUnit,
   onImageZoom,
   onAddPartner,
@@ -1379,6 +1414,8 @@ function CommercialListingDialog({
   onSubmit: (e: React.FormEvent<HTMLFormElement>, publishing: PublishingState, contracts: BrokerageContractFormValue[]) => void | Promise<void>;
   onAddUnit?: () => void;
   onImagesChange?: () => void;
+  onCreateImagesDraftChange?: (files: File[]) => void;
+  onCreateDocumentsDraftChange?: (files: File[]) => void;
   isUnit?: boolean;
   onImageZoom?: (index: number) => void;
   onAddPartner?: () => void;
@@ -1931,7 +1968,7 @@ function CommercialListingDialog({
         <TextareaField id="notes" label={t("common.notes")} defaultValue={listing?.notes} readOnly={readOnly} />
       </div>
 
-      {listing?.id && (
+      {listing?.id ? (
         <div className="space-y-4 rounded-lg border border-border bg-muted/30 p-4">
           <CommercialListingImageManager
             listingId={listing.id}
@@ -1939,6 +1976,29 @@ function CommercialListingDialog({
             onChange={onImagesChange ?? (() => { })}
             readOnly={readOnly}
             onImageZoom={onImageZoom}
+          />
+        </div>
+      ) : !isUnit ? (
+        <div className="space-y-4 rounded-lg border border-border bg-muted/30 p-4">
+          <FileManager
+            urls={[]}
+            alt=""
+            onDraftChange={(draft) => onCreateImagesDraftChange?.(draft.files)}
+            readOnly={readOnly}
+            accept="image/*,video/*"
+            allowedKinds={["image", "video"]}
+            title={t("common.images")}
+          />
+        </div>
+      ) : null}
+
+      {!isUnit && (
+        <div className="space-y-4 rounded-lg border border-border bg-muted/30 p-4">
+          <RecordDocuments
+            recordType="listing"
+            recordId={listing?.id}
+            onDraftChange={onCreateDocumentsDraftChange}
+            readOnly={readOnly}
           />
         </div>
       )}

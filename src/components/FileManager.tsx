@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Trash2, Upload, FileImage } from "lucide-react";
 import { MediaPreview } from "@/components/MediaPreview";
 import { MediaLightbox } from "@/components/MediaLightbox";
-import { isAcceptedMediaFile, MAX_MEDIA_SIZE_BYTES } from "@/lib/media";
+import { isAcceptedMediaFile, mediaKind, MAX_MEDIA_SIZE_BYTES, type MediaKind } from "@/lib/media";
 import { toast } from "sonner";
 
 export type MediaDraft = {
@@ -41,6 +41,7 @@ export function FileManager({
   accept = DEFAULT_MEDIA_ACCEPT,
   multiple = true,
   maxSizeBytes = MAX_MEDIA_SIZE_BYTES,
+  allowedKinds = ["image", "video", "document"],
   title,
   hideTitle = false,
 }: {
@@ -51,6 +52,7 @@ export function FileManager({
   accept?: string;
   multiple?: boolean;
   maxSizeBytes?: number;
+  allowedKinds?: MediaKind[];
   title?: string;
   hideTitle?: boolean;
 }) {
@@ -91,7 +93,8 @@ export function FileManager({
     const rejectedSize: string[] = [];
     const accepted: File[] = [];
     for (const file of files) {
-      if (!isAcceptedMediaFile(file)) rejectedType.push(file.name);
+      const kind = mediaKind({ fileName: file.name, mimeType: file.type });
+      if (!isAcceptedMediaFile(file) || !allowedKinds.includes(kind)) rejectedType.push(file.name);
       else if (file.size > maxSizeBytes) rejectedSize.push(file.name);
       else accepted.push(file);
     }
