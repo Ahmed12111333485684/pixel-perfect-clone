@@ -69,6 +69,7 @@ export const Route = createFileRoute("/app/residential-seekers")({
   validateSearch: (search: Record<string, unknown>) => ({
     selected: search.selected ? Number(search.selected) : undefined,
     q: typeof search.q === "string" ? search.q : "",
+    minBudget: typeof search.minBudget === "string" ? search.minBudget : "",
     maxBudget: typeof search.maxBudget === "string" ? search.maxBudget : "",
     status: typeof search.status === "string" && search.status ? search.status : "all",
     listingType:
@@ -267,6 +268,7 @@ function ResidentialSeekersPage() {
   const [urlState, setUrlState] = useUrlSearchState(Route, {
     selected: undefined as number | undefined,
     q: "",
+    minBudget: "",
     maxBudget: "",
     status: "all",
     listingType: "all",
@@ -280,7 +282,7 @@ function ResidentialSeekersPage() {
     sortBy: "createdAt",
     sortDir: "desc" as "asc" | "desc",
   });
-  const { q, maxBudget, status, listingType, requestCategory, propertyType, roomCount, city, district, attention, page, sortBy, sortDir } =
+  const { q, minBudget, maxBudget, status, listingType, requestCategory, propertyType, roomCount, city, district, attention, page, sortBy, sortDir } =
     urlState;
   const [pageSize, setPageSize] = usePageSize();
   const [exporting, setExporting] = useState(false);
@@ -313,6 +315,7 @@ function ResidentialSeekersPage() {
   const setCity = (value: string) => setUrlState({ city: value, district: "", page: 1 });
   const setDistrict = (value: string) => setUrlState({ district: value, page: 1 });
   const setAttention = (value: string) => setUrlState({ attention: value, page: 1 });
+  const setMinBudget = (value: string) => setUrlState({ minBudget: value, page: 1 });
   const setMaxBudget = (value: string) => setUrlState({ maxBudget: value, page: 1 });
   const setSortBy = (value: string) => setUrlState({ sortBy: value, page: 1 });
   const setSortDir = (value: "asc" | "desc") => setUrlState({ sortDir: value, page: 1 });
@@ -444,7 +447,7 @@ function ResidentialSeekersPage() {
 
   const handleReset = () => {
     setInputQ("");
-    setUrlState({ q: "", maxBudget: "", status: "all", listingType: "all", requestCategory: "all", propertyType: "all", roomCount: "all", city: "", district: "", attention: "all", page: 1 });
+    setUrlState({ q: "", minBudget: "", maxBudget: "", status: "all", listingType: "all", requestCategory: "all", propertyType: "all", roomCount: "all", city: "", district: "", attention: "all", page: 1 });
   };
 
   const handleCreate = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -694,9 +697,11 @@ function ResidentialSeekersPage() {
 
   const filteredSeekers = useMemo(() => {
     const items = seekers.data ?? [];
-    // "Max budget" limit: keep requests whose budget is at or below this
-    // amount. Requests without a parseable budget are excluded while active.
-    const budgetLimit = parseAmount(maxBudget);
+    // Budget range: keep requests whose budget falls between the two bounds.
+    // An empty bound is ignored; requests without a parseable budget are
+    // excluded while either bound is active.
+    const minBudgetLimit = parseAmount(minBudget);
+    const maxBudgetLimit = parseAmount(maxBudget);
     const locationMatch = (r: ResidentialSeeker) => {
       const normalizedCity = city ? normalizeForSearch(city) : "";
       const normalizedDistrict = district ? normalizeForSearch(district) : "";
@@ -759,7 +764,10 @@ function ResidentialSeekersPage() {
       const propertyTypeMatch = matchesPropertyType(r.propertyType, propertyType);
       const requestBudget = parseAmount(r.maxBudget);
       const budgetMatch =
-        budgetLimit === null || (requestBudget !== null && requestBudget <= budgetLimit);
+        (minBudgetLimit === null && maxBudgetLimit === null) ||
+        (requestBudget !== null &&
+          (minBudgetLimit === null || requestBudget >= minBudgetLimit) &&
+          (maxBudgetLimit === null || requestBudget <= maxBudgetLimit));
       return (
         qMatch &&
         statusMatch &&
@@ -820,7 +828,7 @@ function ResidentialSeekersPage() {
           ? 1
           : 2;
     return [...sorted].sort((a, b) => urgencyOf(a) - urgencyOf(b));
-  }, [seekers.data, deferredInputQ, maxBudget, status, listingType, requestCategory, propertyType, roomCount, city, district, attention, sortBy, sortDir]);
+  }, [seekers.data, deferredInputQ, minBudget, maxBudget, status, listingType, requestCategory, propertyType, roomCount, city, district, attention, sortBy, sortDir]);
 
   const handleExport = async () => {
     if (!isAdmin || exporting) return;
@@ -898,7 +906,7 @@ function ResidentialSeekersPage() {
         activeCount={
           [
             q,
-            maxBudget,
+            minBudget || maxBudget,
             status !== "all" ? status : "",
             listingType !== "all" ? listingType : "",
             requestCategory !== "all" ? requestCategory : "",
@@ -923,19 +931,33 @@ function ResidentialSeekersPage() {
                 className="mt-1 w-full"
               />
             </div>
-            <div className="w-40">
-              <Label htmlFor="maxBudget" className="text-xs font-medium">
+            <div className="w-64">
+              <Label htmlFor="minBudget" className="text-xs font-medium">
                 {t("residentialSeekers.maxBudget")}
               </Label>
-              <Input
-                id="maxBudget"
-                type="text"
-                inputMode="numeric"
-                placeholder="0"
-                value={maxBudget}
-                onChange={(e) => setMaxBudget(toAsciiDigits(e.target.value))}
-                className="mt-1 w-full"
-              />
+              <div className="mt-1 flex items-center gap-1.5">
+                <Input
+                  id="minBudget"
+                  type="text"
+                  inputMode="numeric"
+                  placeholder={t("common.minBudget")}
+                  aria-label={t("common.minBudget")}
+                  value={minBudget}
+                  onChange={(e) => setMinBudget(toAsciiDigits(e.target.value))}
+                  className="w-full"
+                />
+                <span aria-hidden className="text-muted-foreground">–</span>
+                <Input
+                  id="maxBudget"
+                  type="text"
+                  inputMode="numeric"
+                  placeholder={t("common.maxBudget")}
+                  aria-label={t("common.maxBudget")}
+                  value={maxBudget}
+                  onChange={(e) => setMaxBudget(toAsciiDigits(e.target.value))}
+                  className="w-full"
+                />
+              </div>
             </div>
           </>
         }

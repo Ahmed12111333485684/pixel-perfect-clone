@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Trash2, Upload, FileImage } from "lucide-react";
 import { MediaPreview } from "@/components/MediaPreview";
 import { MediaLightbox } from "@/components/MediaLightbox";
-import { isAcceptedMediaFile } from "@/lib/media";
+import { isAcceptedMediaFile, MAX_MEDIA_SIZE_BYTES } from "@/lib/media";
 import { toast } from "sonner";
 
 export type MediaDraft = {
@@ -40,6 +40,7 @@ export function FileManager({
   readOnly = false,
   accept = DEFAULT_MEDIA_ACCEPT,
   multiple = true,
+  maxSizeBytes = MAX_MEDIA_SIZE_BYTES,
   title,
   hideTitle = false,
 }: {
@@ -49,6 +50,7 @@ export function FileManager({
   readOnly?: boolean;
   accept?: string;
   multiple?: boolean;
+  maxSizeBytes?: number;
   title?: string;
   hideTitle?: boolean;
 }) {
@@ -85,15 +87,21 @@ export function FileManager({
     if (inputRef.current) inputRef.current.value = "";
     if (files.length === 0) return;
 
-    const rejected: string[] = [];
+    const rejectedType: string[] = [];
+    const rejectedSize: string[] = [];
     const accepted: File[] = [];
     for (const file of files) {
-      if (isAcceptedMediaFile(file)) accepted.push(file);
-      else rejected.push(file.name);
+      if (!isAcceptedMediaFile(file)) rejectedType.push(file.name);
+      else if (file.size > maxSizeBytes) rejectedSize.push(file.name);
+      else accepted.push(file);
     }
 
-    if (rejected.length > 0) {
-      toast.error(`${t("common.unsupportedFileType")}: ${rejected.join(", ")}`);
+    if (rejectedType.length > 0) {
+      toast.error(`${t("common.unsupportedFileType")}: ${rejectedType.join(", ")}`);
+    }
+    if (rejectedSize.length > 0) {
+      const maxMb = Math.round(maxSizeBytes / (1024 * 1024));
+      toast.error(`${t("common.fileTooLarge", { size: maxMb })}: ${rejectedSize.join(", ")}`);
     }
 
     if (accepted.length > 0) {

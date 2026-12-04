@@ -21,6 +21,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { MediaPreview } from "@/components/MediaPreview";
 import { FileManager, type PhotoDraft } from "@/components/FileManager";
+import { localizeUploadError } from "@/lib/media";
 import {
   ArrowLeft,
   Star,
@@ -146,7 +147,7 @@ function PropertyDetail() {
       setUploadKey((k) => k + 1);
       toast.success(t("common.success"));
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: Error) => toast.error(localizeUploadError(e, t)),
   });
 
   const setPrimary = useMutation({

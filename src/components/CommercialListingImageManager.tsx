@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Star, Trash2, FileImage } from "lucide-react";
 import { MediaPreview } from "@/components/MediaPreview";
 import { FileManager, type MediaDraft } from "@/components/FileManager";
+import { localizeUploadError } from "@/lib/media";
 import { toast } from "sonner";
 
 export function CommercialListingImageManager({
@@ -40,7 +41,7 @@ export function CommercialListingImageManager({
       toast.success(t("common.success"));
     } catch (err) {
       console.error("Upload failed", err);
-      toast.error(t("common.failedUploadImage"));
+      toast.error(localizeUploadError(err, t));
     } finally {
       setSaving(false);
     }
