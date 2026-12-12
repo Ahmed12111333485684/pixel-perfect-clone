@@ -557,6 +557,8 @@ function LeadsPage() {
                           propertyType: "all",
                           roomCount: "all",
                           prefix: "",
+                          employee: "",
+                          broker: "",
                           city: "",
                           district: "",
                           page: 1,

@@ -24,6 +24,7 @@ function ResidentialSeekersRedirect() {
         city: "",
         district: "",
         attention: "all",
+        employee: "",
         page: 1,
         sortBy: "createdAt",
         sortDir: "desc",

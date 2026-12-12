@@ -53,6 +53,8 @@ export const Route = createFileRoute("/app/listings")({
     propertyType: typeof search.propertyType === "string" && search.propertyType ? search.propertyType : "all",
     roomCount: typeof search.roomCount === "string" && search.roomCount ? search.roomCount : "all",
     prefix: typeof search.prefix === "string" ? search.prefix : "",
+    employee: typeof search.employee === "string" ? search.employee : "",
+    broker: typeof search.broker === "string" ? search.broker : "",
     city: typeof search.city === "string" ? search.city : "",
     district: typeof search.district === "string" ? search.district : "",
     page: typeof search.page === "number" && search.page > 0 ? search.page : 1,
@@ -358,6 +360,8 @@ const LISTINGS_FILTER_DEFAULTS = {
   propertyType: "all",
   roomCount: "all",
   prefix: "",
+  employee: "",
+  broker: "",
   city: "",
   district: "",
   page: 1,
@@ -376,7 +380,7 @@ function CommercialListingsPage() {
     LISTINGS_FILTER_DEFAULTS,
     "listings",
   );
-  const { q, deedQ, status, dealType: dealTypeFilter, listingCategory: listingCategoryFilter, propertyType, roomCount, prefix, city, district, page, sortBy, sortDir } = urlState;
+  const { q, deedQ, status, dealType: dealTypeFilter, listingCategory: listingCategoryFilter, propertyType, roomCount, prefix, employee, broker, city, district, page, sortBy, sortDir } = urlState;
   const [pageSize, setPageSize] = usePageSize();
   const [exporting, setExporting] = useState(false);
   const isAdmin = auth.hasRole("Admin");
@@ -418,6 +422,8 @@ function CommercialListingsPage() {
   };
   const setRoomCount = (value: string) => setUrlState({ roomCount: value, page: 1 });
   const setPrefix = (value: string) => setUrlState({ prefix: value, page: 1 });
+  const setEmployee = (value: string) => setUrlState({ employee: value, page: 1 });
+  const setBroker = (value: string) => setUrlState({ broker: value, page: 1 });
   const setCity = (value: string) => setUrlState({ city: value, district: "", page: 1 });
   const setDistrict = (value: string) => setUrlState({ district: value, page: 1 });
   const setSortBy = (value: string) => setUrlState({ sortBy: value, page: 1 });
@@ -549,7 +555,7 @@ function CommercialListingsPage() {
   const handleReset = () => {
     setInputQ("");
     setInputDeedQ("");
-    setUrlState({ q: "", deedQ: "", status: "all", dealType: "all", listingCategory: "all", propertyType: "all", roomCount: "all", prefix: "", city: "", district: "", page: 1 });
+    setUrlState({ q: "", deedQ: "", status: "all", dealType: "all", listingCategory: "all", propertyType: "all", roomCount: "all", prefix: "", employee: "", broker: "", city: "", district: "", page: 1 });
   };
 
   const handleCreate = async (e: React.FormEvent<HTMLFormElement>, publishing: PublishingState, contracts: BrokerageContractFormValue[]) => {
@@ -784,6 +790,36 @@ function CommercialListingsPage() {
       });
   }, [listings.data, t]);
 
+  // Employee options from the user lookup, plus any legacy values in the data.
+  const employeeFilterOptions = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const user of users.data ?? []) {
+      names.set(user.username, user.fullName || user.username);
+    }
+    for (const record of listings.data ?? []) {
+      if (record.employee && !names.has(record.employee)) names.set(record.employee, record.employee);
+    }
+    return Array.from(names, ([value, label]) => ({ value, label })).sort((a, b) =>
+      a.label.localeCompare(b.label),
+    );
+  }, [users.data, listings.data]);
+
+  // Broker options from the partner lookup, plus any legacy names in the data.
+  const brokerFilterOptions = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const partner of partners.data ?? []) {
+      if (partner.fullName.trim()) names.set(partner.fullName, partner.fullName);
+    }
+    for (const record of listings.data ?? []) {
+      for (const name of record.broker ?? []) {
+        if (name && !names.has(name)) names.set(name, name);
+      }
+    }
+    return Array.from(names, ([value, label]) => ({ value, label })).sort((a, b) =>
+      a.label.localeCompare(b.label),
+    );
+  }, [partners.data, listings.data]);
+
   // Client-side filtering so `رقم الصك` (deedNumber) and every facet is searchable
   const filteredListings = useMemo(() => {
     const items = listings.data ?? [];
@@ -834,10 +870,12 @@ function CommercialListingsPage() {
       const propertyTypeMatch = matchesPropertyType(record.propertyType, propertyType);
 
       const prefixMatch = !prefix || offerCodePrefix(record.offerCode) === prefix.toUpperCase();
+      const employeeMatch = !employee || record.employee === employee;
+      const brokerMatch = !broker || (record.broker ?? []).includes(broker);
 
-      return qMatch && deedMatch && statusMatch && listingCategoryMatch && dealTypeMatch && roomCountMatch && propertyTypeMatch && prefixMatch && cityMatch(record) && districtMatch(record);
+      return qMatch && deedMatch && statusMatch && listingCategoryMatch && dealTypeMatch && roomCountMatch && propertyTypeMatch && prefixMatch && employeeMatch && brokerMatch && cityMatch(record) && districtMatch(record);
     });
-  }, [listings.data, deferredInputQ, deferredDeedQ, status, listingCategoryFilter, dealTypeFilter, roomCount, propertyType, prefix, city, district]);
+  }, [listings.data, deferredInputQ, deferredDeedQ, status, listingCategoryFilter, dealTypeFilter, roomCount, propertyType, prefix, employee, broker, city, district]);
 
   const handleExport = async () => {
     if (!isAdmin || exporting) return;
@@ -987,6 +1025,8 @@ function CommercialListingsPage() {
           propertyType !== "all" ? propertyType : "",
           roomCount !== "all" ? roomCount : "",
           prefix,
+          employee,
+          broker,
           city,
           district,
         ].filter(Boolean).length}
@@ -1064,6 +1104,18 @@ function CommercialListingsPage() {
               { value: "5", label: "5" },
               { value: "6", label: "6+" },
             ],
+          },
+          {
+            label: t("common.employee"),
+            value: employee,
+            onValueChange: setEmployee,
+            options: employeeFilterOptions,
+          },
+          {
+            label: t("commercialListings.broker"),
+            value: broker,
+            onValueChange: setBroker,
+            options: brokerFilterOptions,
           },
           {
             label: t("common.sortBy"),

@@ -93,6 +93,7 @@ export const Route = createFileRoute("/app/residential-seekers")({
     district: typeof search.district === "string" ? search.district : "",
     attention:
       typeof search.attention === "string" && search.attention === "urgent" ? "urgent" : "all",
+    employee: typeof search.employee === "string" ? search.employee : "",
     page: typeof search.page === "number" && search.page > 0 ? search.page : 1,
     sortBy: typeof search.sortBy === "string" ? search.sortBy : "createdAt",
     sortDir: search.sortDir === "asc" ? "asc" : "desc",
@@ -276,6 +277,7 @@ const RESIDENTIAL_SEEKER_FILTER_DEFAULTS = {
   city: "",
   district: "",
   attention: "all",
+  employee: "",
   page: 1,
   sortBy: "createdAt",
   sortDir: "desc" as "asc" | "desc",
@@ -292,7 +294,7 @@ function ResidentialSeekersPage() {
     RESIDENTIAL_SEEKER_FILTER_DEFAULTS,
     "residential-seekers",
   );
-  const { q, minBudget, maxBudget, status, listingType, requestCategory, propertyType, roomCount, city, district, attention, page, sortBy, sortDir } =
+  const { q, minBudget, maxBudget, status, listingType, requestCategory, propertyType, roomCount, city, district, attention, employee, page, sortBy, sortDir } =
     urlState;
   const [pageSize, setPageSize] = usePageSize();
   const [exporting, setExporting] = useState(false);
@@ -325,6 +327,7 @@ function ResidentialSeekersPage() {
   const setCity = (value: string) => setUrlState({ city: value, district: "", page: 1 });
   const setDistrict = (value: string) => setUrlState({ district: value, page: 1 });
   const setAttention = (value: string) => setUrlState({ attention: value, page: 1 });
+  const setEmployee = (value: string) => setUrlState({ employee: value, page: 1 });
   const setMinBudget = (value: string) => setUrlState({ minBudget: value, page: 1 });
   const setMaxBudget = (value: string) => setUrlState({ maxBudget: value, page: 1 });
   const setSortBy = (value: string) => setUrlState({ sortBy: value, page: 1 });
@@ -458,7 +461,7 @@ function ResidentialSeekersPage() {
 
   const handleReset = () => {
     setInputQ("");
-    setUrlState({ q: "", minBudget: "", maxBudget: "", status: "all", listingType: "all", requestCategory: "all", propertyType: "all", roomCount: "all", city: "", district: "", attention: "all", page: 1 });
+    setUrlState({ q: "", minBudget: "", maxBudget: "", status: "all", listingType: "all", requestCategory: "all", propertyType: "all", roomCount: "all", city: "", district: "", attention: "all", employee: "", page: 1 });
   };
 
   const handleCreate = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -722,6 +725,20 @@ function ResidentialSeekersPage() {
     [requestCategory],
   );
 
+  // Employee options from the user lookup, plus any legacy values in the data.
+  const employeeFilterOptions = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const user of users.data ?? []) {
+      names.set(user.username, user.fullName || user.username);
+    }
+    for (const record of seekers.data ?? []) {
+      if (record.employee && !names.has(record.employee)) names.set(record.employee, record.employee);
+    }
+    return Array.from(names, ([value, label]) => ({ value, label })).sort((a, b) =>
+      a.label.localeCompare(b.label),
+    );
+  }, [users.data, seekers.data]);
+
   const filteredSeekers = useMemo(() => {
     const items = seekers.data ?? [];
     // Budget range: keep requests whose budget falls between the two bounds.
@@ -789,6 +806,7 @@ function ResidentialSeekersPage() {
           ? (r.roomCount ?? 0) >= 6
           : String(r.roomCount) === roomCount);
       const propertyTypeMatch = matchesPropertyType(r.propertyType, propertyType);
+      const employeeMatch = !employee || r.employee === employee;
       const requestBudget = parseAmount(r.maxBudget);
       const budgetMatch =
         (minBudgetLimit === null && maxBudgetLimit === null) ||
@@ -803,6 +821,7 @@ function ResidentialSeekersPage() {
         requestCategoryMatch &&
         roomCountMatch &&
         propertyTypeMatch &&
+        employeeMatch &&
         budgetMatch &&
         locationMatch(r)
       );
@@ -855,7 +874,7 @@ function ResidentialSeekersPage() {
           ? 1
           : 2;
     return [...sorted].sort((a, b) => urgencyOf(a) - urgencyOf(b));
-  }, [seekers.data, deferredInputQ, minBudget, maxBudget, status, listingType, requestCategory, propertyType, roomCount, city, district, attention, sortBy, sortDir]);
+  }, [seekers.data, deferredInputQ, minBudget, maxBudget, status, listingType, requestCategory, propertyType, roomCount, city, district, attention, employee, sortBy, sortDir]);
 
   const handleExport = async () => {
     if (!isAdmin || exporting) return;
@@ -944,6 +963,7 @@ function ResidentialSeekersPage() {
             city,
             district,
             attention !== "all" ? attention : "",
+            employee,
           ].filter(Boolean).length
         }
         search={
@@ -1005,6 +1025,12 @@ function ResidentialSeekersPage() {
             value: attention,
             onValueChange: setAttention,
             options: [{ value: "urgent", label: t("residentialSeekers.needsAttention") }],
+          },
+          {
+            label: t("common.employee"),
+            value: employee,
+            onValueChange: setEmployee,
+            options: employeeFilterOptions,
           },
           {
             label: t("residentialSeekers.listingType"),
