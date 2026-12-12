@@ -22,6 +22,7 @@ import { useAuth } from "@/lib/auth";
 import { todayLocal, todayLocalDdMmYyyy, formatDateTime12h, formatNumber } from "@/lib/format";
 import { exportToExcel, type ExcelColumn } from "@/lib/excelExport";
 import { usePageSize } from "@/hooks/use-page-size";
+import { useFilterLock } from "@/hooks/use-filter-lock";
 import { useSuggestionShuffle } from "@/hooks/use-suggestion-shuffle";
 import { PageSizeSelect } from "@/components/PageSizeSelect";
 import {
@@ -262,28 +263,35 @@ function truncateText(value: string, max: number) {
   return `${value.slice(0, Math.max(0, max - 1))}…`;
 }
 
+const RESIDENTIAL_SEEKER_FILTER_DEFAULTS = {
+  selected: undefined as number | undefined,
+  q: "",
+  minBudget: "",
+  maxBudget: "",
+  status: "all",
+  listingType: "all",
+  requestCategory: "all",
+  propertyType: "all",
+  roomCount: "all",
+  city: "",
+  district: "",
+  attention: "all",
+  page: 1,
+  sortBy: "createdAt",
+  sortDir: "desc" as "asc" | "desc",
+};
+
 function ResidentialSeekersPage() {
   const { t, i18n } = useTranslation();
   const auth = useAuth();
   const qc = useQueryClient();
 
-  const [urlState, setUrlState] = useUrlSearchState(Route, {
-    selected: undefined as number | undefined,
-    q: "",
-    minBudget: "",
-    maxBudget: "",
-    status: "all",
-    listingType: "all",
-    requestCategory: "all",
-    propertyType: "all",
-    roomCount: "all",
-    city: "",
-    district: "",
-    attention: "all",
-    page: 1,
-    sortBy: "createdAt",
-    sortDir: "desc" as "asc" | "desc",
-  });
+  const [urlState, setUrlState] = useUrlSearchState(Route, RESIDENTIAL_SEEKER_FILTER_DEFAULTS);
+  const { locked: filtersLocked, toggle: toggleFiltersLock } = useFilterLock(
+    Route,
+    RESIDENTIAL_SEEKER_FILTER_DEFAULTS,
+    "residential-seekers",
+  );
   const { q, minBudget, maxBudget, status, listingType, requestCategory, propertyType, roomCount, city, district, attention, page, sortBy, sortDir } =
     urlState;
   const [pageSize, setPageSize] = usePageSize();
@@ -922,6 +930,8 @@ function ResidentialSeekersPage() {
         onCityChange={setCity}
         onDistrictChange={setDistrict}
         onReset={handleReset}
+        filtersLocked={filtersLocked}
+        onToggleFiltersLock={toggleFiltersLock}
         activeCount={
           [
             q,

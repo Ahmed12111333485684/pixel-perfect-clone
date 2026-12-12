@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { SlidersHorizontal, X } from "lucide-react";
+import { Lock, LockOpen, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -36,6 +36,9 @@ interface FilterBarProps {
   activeCount: number;
   /** Hide the city/district cascade (used by screens without those columns). */
   showLocation?: boolean;
+  /** When provided, shows a lock button that persists filters across navigation. */
+  filtersLocked?: boolean;
+  onToggleFiltersLock?: () => void;
 }
 
 export function FilterBar({
@@ -48,6 +51,8 @@ export function FilterBar({
   onReset,
   activeCount,
   showLocation = true,
+  filtersLocked = false,
+  onToggleFiltersLock,
 }: FilterBarProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -127,6 +132,20 @@ export function FilterBar({
           </div>
         </PopoverContent>
       </Popover>
+
+      {onToggleFiltersLock && (
+        <Button
+          type="button"
+          variant={filtersLocked ? "secondary" : "outline"}
+          className="h-9 gap-1.5"
+          onClick={onToggleFiltersLock}
+          aria-pressed={filtersLocked}
+          title={t(filtersLocked ? "common.unlockFilters" : "common.lockFilters")}
+        >
+          {filtersLocked ? <Lock className="h-4 w-4" /> : <LockOpen className="h-4 w-4" />}
+          {t(filtersLocked ? "common.unlockFilters" : "common.lockFilters")}
+        </Button>
+      )}
     </div>
   );
 }

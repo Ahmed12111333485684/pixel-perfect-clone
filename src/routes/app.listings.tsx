@@ -9,6 +9,7 @@ import { useAuth } from "@/lib/auth";
 import { todayLocal, todayLocalDdMmYyyy, formatDateTime12h, formatDate } from "@/lib/format";
 import { exportToExcel, type ExcelColumn } from "@/lib/excelExport";
 import { usePageSize } from "@/hooks/use-page-size";
+import { useFilterLock } from "@/hooks/use-filter-lock";
 import { useSuggestionShuffle } from "@/hooks/use-suggestion-shuffle";
 import { getFriendlyErrorMessage } from "@/lib/errorUtils";
 import { PageSizeSelect } from "@/components/PageSizeSelect";
@@ -333,26 +334,33 @@ function buildCommercialPayload(
   return payload;
 }
 
+const LISTINGS_FILTER_DEFAULTS = {
+  selected: undefined as number | undefined,
+  q: "",
+  deedQ: "",
+  status: "all",
+  dealType: "all",
+  listingCategory: "all",
+  propertyType: "all",
+  roomCount: "all",
+  city: "",
+  district: "",
+  page: 1,
+  sortBy: "createdAt",
+  sortDir: "desc" as "asc" | "desc",
+};
+
 function CommercialListingsPage() {
   const { t, i18n } = useTranslation();
   const auth = useAuth();
   const qc = useQueryClient();
 
-  const [urlState, setUrlState] = useUrlSearchState(Route, {
-    selected: undefined as number | undefined,
-    q: "",
-    deedQ: "",
-    status: "all",
-    dealType: "all",
-    listingCategory: "all",
-    propertyType: "all",
-    roomCount: "all",
-    city: "",
-    district: "",
-    page: 1,
-    sortBy: "createdAt",
-    sortDir: "desc" as "asc" | "desc",
-  });
+  const [urlState, setUrlState] = useUrlSearchState(Route, LISTINGS_FILTER_DEFAULTS);
+  const { locked: filtersLocked, toggle: toggleFiltersLock } = useFilterLock(
+    Route,
+    LISTINGS_FILTER_DEFAULTS,
+    "listings",
+  );
   const { q, deedQ, status, dealType: dealTypeFilter, listingCategory: listingCategoryFilter, propertyType, roomCount, city, district, page, sortBy, sortDir } = urlState;
   const [pageSize, setPageSize] = usePageSize();
   const [exporting, setExporting] = useState(false);
@@ -935,6 +943,8 @@ function CommercialListingsPage() {
         onCityChange={setCity}
         onDistrictChange={setDistrict}
         onReset={handleReset}
+        filtersLocked={filtersLocked}
+        onToggleFiltersLock={toggleFiltersLock}
         activeCount={[
           q,
           deedQ,
