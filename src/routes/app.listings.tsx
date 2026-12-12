@@ -52,6 +52,7 @@ export const Route = createFileRoute("/app/listings")({
     listingCategory: typeof search.listingCategory === "string" && search.listingCategory ? search.listingCategory : "all",
     propertyType: typeof search.propertyType === "string" && search.propertyType ? search.propertyType : "all",
     roomCount: typeof search.roomCount === "string" && search.roomCount ? search.roomCount : "all",
+    prefix: typeof search.prefix === "string" ? search.prefix : "",
     city: typeof search.city === "string" ? search.city : "",
     district: typeof search.district === "string" ? search.district : "",
     page: typeof search.page === "number" && search.page > 0 ? search.page : 1,
@@ -152,6 +153,10 @@ const DEAL_THROUGH_OPTIONS = [
 
 const LISTING_CATEGORY_COMMERCIAL = "Commercial";
 const LISTING_CATEGORY_RESIDENTIAL = "Residential";
+// Canonical reference-code series (mirrors ListingSeries.All on the backend).
+// Anything outside this set is one-off/junk legacy data and is hidden from the
+// quick filter dropdown.
+const KNOWN_OFFER_CODE_PREFIXES = new Set(["SO", "SW", "SA", "SN", "RO", "RW", "RB", "RN"]);
 type ListingCategoryValue = typeof LISTING_CATEGORY_COMMERCIAL | typeof LISTING_CATEGORY_RESIDENTIAL;
 type ListingTypeValue = "Rental" | "Sale";
 type CommercialListingStatusKey = "Available" | "Occupied" | "Unavailable";
@@ -178,6 +183,15 @@ function normalizeListingType(value: string | null | undefined): ListingTypeValu
   const normalized = normalizeValue(value).toLowerCase();
   if (normalized === "sale" || normalized === "بيع") return "Sale";
   return "Rental";
+}
+
+/**
+ * Leading letters of an offer code (e.g. "RN451" -> "RN"). The stored `prefix`
+ * column can drift, so filtering derives the series from the code itself.
+ */
+function offerCodePrefix(code: string | null | undefined): string {
+  const match = /^[A-Za-z]+/.exec((code ?? "").trim());
+  return match ? match[0].toUpperCase() : "";
 }
 
 type PropertyTypeKey =
@@ -343,6 +357,7 @@ const LISTINGS_FILTER_DEFAULTS = {
   listingCategory: "all",
   propertyType: "all",
   roomCount: "all",
+  prefix: "",
   city: "",
   district: "",
   page: 1,
@@ -361,7 +376,7 @@ function CommercialListingsPage() {
     LISTINGS_FILTER_DEFAULTS,
     "listings",
   );
-  const { q, deedQ, status, dealType: dealTypeFilter, listingCategory: listingCategoryFilter, propertyType, roomCount, city, district, page, sortBy, sortDir } = urlState;
+  const { q, deedQ, status, dealType: dealTypeFilter, listingCategory: listingCategoryFilter, propertyType, roomCount, prefix, city, district, page, sortBy, sortDir } = urlState;
   const [pageSize, setPageSize] = usePageSize();
   const [exporting, setExporting] = useState(false);
   const isAdmin = auth.hasRole("Admin");
@@ -402,6 +417,7 @@ function CommercialListingsPage() {
     });
   };
   const setRoomCount = (value: string) => setUrlState({ roomCount: value, page: 1 });
+  const setPrefix = (value: string) => setUrlState({ prefix: value, page: 1 });
   const setCity = (value: string) => setUrlState({ city: value, district: "", page: 1 });
   const setDistrict = (value: string) => setUrlState({ district: value, page: 1 });
   const setSortBy = (value: string) => setUrlState({ sortBy: value, page: 1 });
@@ -533,7 +549,7 @@ function CommercialListingsPage() {
   const handleReset = () => {
     setInputQ("");
     setInputDeedQ("");
-    setUrlState({ q: "", deedQ: "", status: "all", dealType: "all", listingCategory: "all", propertyType: "all", roomCount: "all", city: "", district: "", page: 1 });
+    setUrlState({ q: "", deedQ: "", status: "all", dealType: "all", listingCategory: "all", propertyType: "all", roomCount: "all", prefix: "", city: "", district: "", page: 1 });
   };
 
   const handleCreate = async (e: React.FormEvent<HTMLFormElement>, publishing: PublishingState, contracts: BrokerageContractFormValue[]) => {
@@ -753,6 +769,21 @@ function CommercialListingsPage() {
     [listingCategoryFilter],
   );
 
+  // Offer code prefixes present in the data, used by the quick filter dropdown.
+  const prefixOptions = useMemo(() => {
+    const prefixes = new Set<string>();
+    for (const record of listings.data ?? []) {
+      const value = offerCodePrefix(record.offerCode);
+      if (value && KNOWN_OFFER_CODE_PREFIXES.has(value)) prefixes.add(value);
+    }
+    return Array.from(prefixes)
+      .sort((a, b) => a.localeCompare(b))
+      .map((value) => {
+        const name = t(`commercialListings.series${value}`, { defaultValue: "" });
+        return { value, label: name ? `${value} — ${name}` : value };
+      });
+  }, [listings.data, t]);
+
   // Client-side filtering so `رقم الصك` (deedNumber) and every facet is searchable
   const filteredListings = useMemo(() => {
     const items = listings.data ?? [];
@@ -802,9 +833,11 @@ function CommercialListingsPage() {
 
       const propertyTypeMatch = matchesPropertyType(record.propertyType, propertyType);
 
-      return qMatch && deedMatch && statusMatch && listingCategoryMatch && dealTypeMatch && roomCountMatch && propertyTypeMatch && cityMatch(record) && districtMatch(record);
+      const prefixMatch = !prefix || offerCodePrefix(record.offerCode) === prefix.toUpperCase();
+
+      return qMatch && deedMatch && statusMatch && listingCategoryMatch && dealTypeMatch && roomCountMatch && propertyTypeMatch && prefixMatch && cityMatch(record) && districtMatch(record);
     });
-  }, [listings.data, deferredInputQ, deferredDeedQ, status, listingCategoryFilter, dealTypeFilter, roomCount, propertyType, city, district]);
+  }, [listings.data, deferredInputQ, deferredDeedQ, status, listingCategoryFilter, dealTypeFilter, roomCount, propertyType, prefix, city, district]);
 
   const handleExport = async () => {
     if (!isAdmin || exporting) return;
@@ -953,6 +986,7 @@ function CommercialListingsPage() {
           listingCategoryFilter !== "all" ? listingCategoryFilter : "",
           propertyType !== "all" ? propertyType : "",
           roomCount !== "all" ? roomCount : "",
+          prefix,
           city,
           district,
         ].filter(Boolean).length}
@@ -1083,6 +1117,15 @@ function CommercialListingsPage() {
                 page: 1,
               });
             },
+          },
+        ]}
+        selectGroups={[
+          {
+            key: "prefix",
+            label: t("commercialListings.prefixFilter"),
+            value: prefix,
+            options: prefixOptions,
+            onSelect: (value) => setPrefix(value === "all" ? "" : value),
           },
         ]}
       />

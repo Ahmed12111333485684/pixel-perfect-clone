@@ -556,6 +556,7 @@ function LeadsPage() {
                           listingCategory: "all",
                           propertyType: "all",
                           roomCount: "all",
+                          prefix: "",
                           city: "",
                           district: "",
                           page: 1,
