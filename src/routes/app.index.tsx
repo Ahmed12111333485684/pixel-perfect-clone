@@ -92,10 +92,12 @@ function Dashboard() {
   const contracts = useQuery({
     queryKey: ["contracts"],
     queryFn: () => api<Contract[]>("/contracts"),
+    enabled: auth.hasRole("Admin") || auth.user?.screenPermissions.includes("/app/contracts"),
   });
   const payments = useQuery({
     queryKey: ["payments"],
     queryFn: () => api<Payment[]>("/payments"),
+    enabled: auth.hasRole("Admin") || auth.user?.screenPermissions.includes("/app/payments"),
   });
   const sales = useQuery({
     queryKey: ["sales"],
