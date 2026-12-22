@@ -796,6 +796,65 @@ export function fetchAllNotifications(page: number, pageSize: number, read?: boo
   });
 }
 
+// ============ Activity log helpers ============
+export type ActivityVerb = "Created" | "Updated" | "Deleted";
+
+export interface ActivityLogDetail {
+  field: string;
+  oldValue: string | null;
+  newValue: string | null;
+}
+
+export interface ActivityLogItem {
+  id: number;
+  userId: number | null;
+  username: string;
+  userRole: string;
+  verb: ActivityVerb | string;
+  objectType: string;
+  objectId: number | null;
+  objectLabel?: string | null;
+  details: ActivityLogDetail[];
+  occurredAt: string;
+}
+
+export interface ActivityLogsPage {
+  items: ActivityLogItem[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface ActivityLogQueryParams {
+  page?: number;
+  pageSize?: number;
+  userId?: number;
+  objectType?: string;
+  verb?: string;
+  from?: string;
+  to?: string;
+  search?: string;
+}
+
+export function fetchActivityLogs(params: ActivityLogQueryParams = {}) {
+  return api<ActivityLogsPage>("/activity-logs", {
+    query: {
+      page: params.page,
+      pageSize: params.pageSize,
+      userId: params.userId,
+      objectType: params.objectType,
+      verb: params.verb,
+      from: params.from,
+      to: params.to,
+      search: params.search,
+    },
+  });
+}
+
+export function fetchActivityLogObjectTypes() {
+  return api<string[]>("/activity-logs/object-types");
+}
+
 // ============ Listing series helpers ============
 export interface ListingSeriesOption {
   prefix: string;

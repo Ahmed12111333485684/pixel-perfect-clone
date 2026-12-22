@@ -39,6 +39,7 @@ import { Route as AppClientsRouteImport } from './routes/app.clients'
 import { Route as AppBuyersRouteImport } from './routes/app.buyers'
 import { Route as AppAmenitiesRouteImport } from './routes/app.amenities'
 import { Route as AppAdvertisementsRouteImport } from './routes/app.advertisements'
+import { Route as AppActivityLogRouteImport } from './routes/app.activity-log'
 import { Route as AppResidentialSeekersIdRouteImport } from './routes/app.residential-seekers.$id'
 import { Route as AppPropertiesIdRouteImport } from './routes/app.properties.$id'
 import { Route as AppLeadsIdRouteImport } from './routes/app.leads.$id'
@@ -195,6 +196,11 @@ const AppAdvertisementsRoute = AppAdvertisementsRouteImport.update({
   path: '/advertisements',
   getParentRoute: () => AppRoute,
 } as any)
+const AppActivityLogRoute = AppActivityLogRouteImport.update({
+  id: '/activity-log',
+  path: '/activity-log',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppResidentialSeekersIdRoute = AppResidentialSeekersIdRouteImport.update({
   id: '/$id',
   path: '/$id',
@@ -223,6 +229,7 @@ export interface FileRoutesByFullPath {
   '/list-property': typeof ListPropertyRoute
   '/login': typeof LoginRoute
   '/property-request': typeof PropertyRequestRoute
+  '/app/activity-log': typeof AppActivityLogRoute
   '/app/advertisements': typeof AppAdvertisementsRoute
   '/app/amenities': typeof AppAmenitiesRoute
   '/app/buyers': typeof AppBuyersRoute
@@ -257,6 +264,7 @@ export interface FileRoutesByTo {
   '/list-property': typeof ListPropertyRoute
   '/login': typeof LoginRoute
   '/property-request': typeof PropertyRequestRoute
+  '/app/activity-log': typeof AppActivityLogRoute
   '/app/advertisements': typeof AppAdvertisementsRoute
   '/app/amenities': typeof AppAmenitiesRoute
   '/app/buyers': typeof AppBuyersRoute
@@ -294,6 +302,7 @@ export interface FileRoutesById {
   '/list-property': typeof ListPropertyRoute
   '/login': typeof LoginRoute
   '/property-request': typeof PropertyRequestRoute
+  '/app/activity-log': typeof AppActivityLogRoute
   '/app/advertisements': typeof AppAdvertisementsRoute
   '/app/amenities': typeof AppAmenitiesRoute
   '/app/buyers': typeof AppBuyersRoute
@@ -332,6 +341,7 @@ export interface FileRouteTypes {
     | '/list-property'
     | '/login'
     | '/property-request'
+    | '/app/activity-log'
     | '/app/advertisements'
     | '/app/amenities'
     | '/app/buyers'
@@ -366,6 +376,7 @@ export interface FileRouteTypes {
     | '/list-property'
     | '/login'
     | '/property-request'
+    | '/app/activity-log'
     | '/app/advertisements'
     | '/app/amenities'
     | '/app/buyers'
@@ -402,6 +413,7 @@ export interface FileRouteTypes {
     | '/list-property'
     | '/login'
     | '/property-request'
+    | '/app/activity-log'
     | '/app/advertisements'
     | '/app/amenities'
     | '/app/buyers'
@@ -655,6 +667,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAdvertisementsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/activity-log': {
+      id: '/app/activity-log'
+      path: '/activity-log'
+      fullPath: '/app/activity-log'
+      preLoaderRoute: typeof AppActivityLogRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/residential-seekers/$id': {
       id: '/app/residential-seekers/$id'
       path: '/$id'
@@ -736,6 +755,7 @@ const AppResidentialSeekersRouteWithChildren =
   )
 
 interface AppRouteChildren {
+  AppActivityLogRoute: typeof AppActivityLogRoute
   AppAdvertisementsRoute: typeof AppAdvertisementsRoute
   AppAmenitiesRoute: typeof AppAmenitiesRoute
   AppBuyersRoute: typeof AppBuyersRoute
@@ -759,6 +779,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppActivityLogRoute: AppActivityLogRoute,
   AppAdvertisementsRoute: AppAdvertisementsRoute,
   AppAmenitiesRoute: AppAmenitiesRoute,
   AppBuyersRoute: AppBuyersRoute,

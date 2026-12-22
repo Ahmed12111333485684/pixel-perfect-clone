@@ -59,6 +59,7 @@ export const APP_NAV_ITEMS: AppNavItem[] = [
   // { to: "/app/sales", label: "nav.sales", icon: RiyalIcon },
 
   { to: "/app/users", label: "nav.users", icon: ShieldCheck, adminOnly: true },
+  { to: "/app/activity-log", label: "nav.activityLog", icon: ScrollText, adminOnly: true },
   { to: "/partner/my-properties", label: "nav.myProperties", icon: Building2, partnerOnly: true },
   { to: "/partner/submit-property", label: "nav.submitProperty", icon: Inbox, partnerOnly: true },
 ];
