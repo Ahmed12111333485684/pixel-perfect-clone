@@ -563,6 +563,10 @@ function CommercialListingsPage() {
     setSubmitting(true);
     try {
       const fd = new FormData(e.currentTarget);
+      if (!String(fd.get("propertyType") ?? "").trim()) {
+        toast.error(t("commercialListings.propertyTypeRequired"));
+        return;
+      }
       const isUnitCreate = Boolean(fd.get("parentId"));
       const payload = buildCommercialPayload(fd, publishing, contracts);
       const saved = await api<CommercialListing>("/listings", { method: "POST", body: payload });
@@ -1549,6 +1553,7 @@ function CommercialListingDialog({
   const [keyHolder, setKeyHolder] = useState<string>(listing?.keyHolder ?? "");
   const [isOfficeListing, setIsOfficeListing] = useState<boolean>(Boolean(listing?.isOfficeListing));
   const [prefix, setPrefix] = useState<string>(listing?.prefix ?? "");
+  const [prefixIsManual, setPrefixIsManual] = useState(false);
   const [brokerValues, setBrokerValues] = useState<string[]>(() => listing?.broker ?? []);
   const [publicVisible, setPublicVisible] = useState<boolean>(Boolean(listing?.publicVisible));
   const [selectedCity, setSelectedCity] = useState(listing?.city ?? "");
@@ -1606,6 +1611,7 @@ function CommercialListingDialog({
       setKeyHolder(listing?.keyHolder ?? "");
       setIsOfficeListing(Boolean(listing?.isOfficeListing));
       setPrefix(listing?.prefix ?? "");
+      setPrefixIsManual(false);
       setBrokerValues(listing?.broker ?? []);
       setPublicVisible(Boolean(listing?.publicVisible));
       setSelectedCity(listing?.city ?? "");
@@ -1665,13 +1671,16 @@ function CommercialListingDialog({
               hasBroker={brokerValues.length > 0}
               currentPrefix={prefix}
               readOnly={readOnly}
-              onSelect={(nextPrefix, nextIsOffice) => {
+              isNew={!listing}
+              manualSelection={prefixIsManual}
+              onSelect={(nextPrefix, nextIsOffice, nextIsManual) => {
                 setPrefix(nextPrefix);
                 setIsOfficeListing(nextIsOffice);
+                setPrefixIsManual(nextIsManual);
               }}
             />
           )}
-          <input type="hidden" name="prefix" value={prefix} />
+          <input type="hidden" name="prefix" value={!listing && !prefixIsManual ? "" : prefix} />
           <input type="hidden" name="isOfficeListing" value={String(isOfficeListing)} />
 
           <div className="space-y-2">
@@ -1835,7 +1844,9 @@ function CommercialListingDialog({
       <div className="space-y-4 rounded-lg border border-border bg-muted/30 p-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
-            <Label htmlFor="propertyType" className="text-xs font-medium">{t("commercialListings.propertyType")}</Label>
+            <Label htmlFor="propertyType" className="text-xs font-medium">
+              {t("commercialListings.propertyType")} <span className="text-destructive">*</span>
+            </Label>
             <Select value={propertyType} onValueChange={setPropertyType} disabled={readOnly}>
               <SelectTrigger id="propertyType" className="mt-1">
                 <SelectValue placeholder={listingCategory ? t("common.choose") : t("commercialListings.chooseCategoryFirst")} />
@@ -2364,6 +2375,8 @@ function ListingSeriesField({
   hasBroker,
   currentPrefix,
   readOnly,
+  isNew,
+  manualSelection,
   onSelect,
 }: {
   listingType: string;
@@ -2372,12 +2385,15 @@ function ListingSeriesField({
   hasBroker: boolean;
   currentPrefix: string;
   readOnly: boolean;
-  onSelect: (prefix: string, isOfficeListing: boolean) => void;
+  isNew: boolean;
+  manualSelection: boolean;
+  onSelect: (prefix: string, isOfficeListing: boolean, isManual: boolean) => void;
 }) {
   const { t } = useTranslation();
   const [options, setOptions] = useState<ListingSeriesOption[]>([]);
   const [currentPrefixKnown, setCurrentPrefixKnown] = useState(true);
   const [loaded, setLoaded] = useState(false);
+  const lookupPrefix = isNew ? "" : currentPrefix;
 
   useEffect(() => {
     let cancelled = false;
@@ -2387,7 +2403,7 @@ function ListingSeriesField({
       propertyType,
       listingCategory,
       hasBroker,
-      currentPrefix: currentPrefix || undefined,
+      currentPrefix: lookupPrefix || undefined,
     })
       .then((res) => {
         if (cancelled) return;
@@ -2401,13 +2417,28 @@ function ListingSeriesField({
         setLoaded(true);
       });
     return () => { cancelled = true; };
-  }, [listingType, propertyType, listingCategory, hasBroker, currentPrefix]);
+  }, [listingType, propertyType, listingCategory, hasBroker, lookupPrefix]);
 
-  // Adopt the server's suggestion when nothing is chosen yet, or when the
-  // stored series no longer applies to the current listing type. A prefix the
-  // server does not recognise (e.g. "L" on lead-created listings) is left alone
-  // until the user explicitly picks another series.
+  // New listings follow the server suggestion directly in the dropdown until
+  // the user picks a different series. An invalid manual pick (after changing
+  // the listing type) falls back to the suggestion.
   useEffect(() => {
+    if (!isNew || !loaded || options.length === 0) return;
+
+    const currentValid = Boolean(currentPrefix) && options.some((o) => o.prefix === currentPrefix);
+    if (manualSelection && currentValid) return;
+
+    const target = options.find((o) => o.isDefault) ?? options[0];
+    if (!target || target.prefix === currentPrefix) return;
+    onSelect(target.prefix, target.isOfficeListing, false);
+  }, [isNew, manualSelection, loaded, options, currentPrefix, onSelect]);
+
+  // Existing listings adopt the server's suggestion only when the stored
+  // series no longer applies to the current listing type. A prefix the server
+  // does not recognise (e.g. "L" on lead-created listings) is left alone until
+  // the user explicitly picks another series.
+  useEffect(() => {
+    if (isNew) return;
     if (!loaded || options.length === 0) return;
     if (currentPrefix && !currentPrefixKnown) return;
 
@@ -2415,8 +2446,8 @@ function ListingSeriesField({
     if (stillValid) return;
 
     const target = options.find((o) => o.isDefault) ?? options[0];
-    if (target) onSelect(target.prefix, target.isOfficeListing);
-  }, [loaded, options, currentPrefix, currentPrefixKnown, onSelect]);
+    if (target) onSelect(target.prefix, target.isOfficeListing, false);
+  }, [isNew, loaded, options, currentPrefix, currentPrefixKnown, onSelect]);
 
   // A prefix the server does not recognise is offered as-is so its current
   // value stays visible, while still allowing a switch to any real series.
@@ -2435,6 +2466,8 @@ function ListingSeriesField({
     ];
   }, [options, currentPrefix, currentPrefixKnown]);
 
+  const suggestedOption = options.find((o) => o.isDefault) ?? options[0];
+
   return (
     <div className="space-y-2">
       <Label htmlFor="prefix" className="text-xs font-medium">{t("commercialListings.seriesLabel")}</Label>
@@ -2442,7 +2475,9 @@ function ListingSeriesField({
         value={currentPrefix || undefined}
         onValueChange={(v) => {
           const picked = displayOptions.find((o) => o.prefix === v);
-          if (picked) onSelect(picked.prefix, picked.isOfficeListing);
+          if (!picked) return;
+          const keepAutomatic = isNew && suggestedOption?.prefix === picked.prefix;
+          onSelect(picked.prefix, picked.isOfficeListing, !keepAutomatic);
         }}
         disabled={readOnly || !loaded}
       >
