@@ -338,6 +338,22 @@ export interface EmployeeProductivityUpsertDto {
   inspectionCount: number;
   contentWritingCount: number;
 }
+export interface EmployeeProductivityComplianceEmployee {
+  userId: number;
+  username: string;
+  fullName?: string | null;
+  jobTitle?: string | null;
+  submitted: boolean;
+  submittedAt?: string | null;
+  totalActions: number;
+}
+export interface EmployeeProductivityCompliance {
+  expectedCount: number;
+  submittedCount: number;
+  notSubmittedCount: number;
+  workDate: string;
+  employees: EmployeeProductivityComplianceEmployee[];
+}
 export interface Buyer {
   id: number;
   fullName: string;
@@ -1115,5 +1131,170 @@ export function enableListingShare(listingId: number) {
 
 export function disableListingShare(listingId: number) {
   return api<void>(`/api/commercial-listings/${listingId}/share`, { method: "DELETE" });
+}
+
+export type DashboardCategoryKey = "residential" | "commercial" | "mixed" | "other";
+export type DashboardDealTypeKey = "rental" | "sale" | "investment" | "other";
+export type DashboardContractStatusKey =
+  | "active"
+  | "expiringSoon"
+  | "expired"
+  | "missingExpiry";
+
+export interface DashboardCapabilities {
+  listings: boolean;
+  seekers: boolean;
+  brokerageContracts: boolean;
+  partners: boolean;
+  notifications: boolean;
+  expenses: boolean;
+  productivity: boolean;
+}
+
+export interface DashboardChartItem {
+  key: string;
+  count: number;
+}
+
+export interface DashboardTrendPoint {
+  key: string;
+  start: string;
+  listings: number;
+  seekers: number;
+  brokerageContracts: number;
+}
+
+export interface DashboardListingItem {
+  id: number;
+  offerCode?: string | null;
+  ownerName?: string | null;
+  propertyType?: string | null;
+  category: DashboardCategoryKey;
+  dealType: DashboardDealTypeKey;
+  city?: string | null;
+  createdAt: string;
+}
+
+export interface DashboardSeekerItem {
+  id: number;
+  serialNumber?: string | null;
+  fullName?: string | null;
+  propertyType?: string | null;
+  category: DashboardCategoryKey;
+  dealType: DashboardDealTypeKey;
+  city?: string | null;
+  createdAt: string;
+}
+
+export interface DashboardContractItem {
+  id: number;
+  listingId: number;
+  listingOfferCode?: string | null;
+  listingOwnerName?: string | null;
+  brokerageContract?: string | null;
+  licenseNumber?: string | null;
+  contractExpiry?: string | null;
+  expiryDate?: string | null;
+  expiryStatus: DashboardContractStatusKey;
+  createdAt: string;
+}
+
+export interface DashboardNotificationItem {
+  id: number;
+  type: string;
+  title: string;
+  titleEn: string;
+  summary: string;
+  summaryEn: string;
+  link: string;
+  category?: string | null;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export interface DashboardExpenseCategory {
+  category: string;
+  amount: number;
+  count: number;
+}
+
+export interface DashboardProductivityEmployee {
+  username: string;
+  reports: number;
+  totalActions: number;
+}
+
+export interface DashboardProductivityRecent {
+  id: number;
+  username: string;
+  workDate: string;
+  totalActions: number;
+}
+
+export interface DashboardSummary {
+  generatedAt: string;
+  days: number;
+  role: Role;
+  scope: "organization" | "partner";
+  partnerName?: string | null;
+  canView: DashboardCapabilities;
+  kpis: {
+    listings: {
+      total: number;
+      newInPeriod: number;
+      publicVisible: number;
+      officeListings: number;
+    };
+    seekers: {
+      total: number;
+      newInPeriod: number;
+    };
+    brokerageContracts: {
+      total: number;
+      active: number;
+      expiringSoon: number;
+      expired: number;
+      missingExpiry: number;
+      newInPeriod: number;
+    };
+    partners?: {
+      total: number;
+      newInPeriod: number;
+    } | null;
+  };
+  charts: {
+    trendGranularity: "day" | "week" | "month";
+    activityTrend: DashboardTrendPoint[];
+    listingsByCategory: DashboardChartItem[];
+    listingsByType: DashboardChartItem[];
+    seekersByCategory: DashboardChartItem[];
+    seekersByType: DashboardChartItem[];
+    brokerageStatus: DashboardChartItem[];
+  };
+  recent: {
+    listings: DashboardListingItem[];
+    seekers: DashboardSeekerItem[];
+    brokerageContracts: DashboardContractItem[];
+  };
+  notifications?: {
+    total: number;
+    unread: number;
+    recent: DashboardNotificationItem[];
+  } | null;
+  expenses?: {
+    periodTotal: number;
+    periodCount: number;
+    thisMonthTotal: number;
+    thisMonthCount: number;
+    byCategory: DashboardExpenseCategory[];
+  } | null;
+  productivity?: {
+    reports: number;
+    employees: number;
+    todayReports: number;
+    totalActions: number;
+    byEmployee: DashboardProductivityEmployee[];
+    recent: DashboardProductivityRecent[];
+  } | null;
 }
 

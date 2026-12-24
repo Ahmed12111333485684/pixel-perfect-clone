@@ -2,15 +2,16 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Activity, CheckCircle2, ClipboardList, Send, Users } from "lucide-react";
+import { Activity, CheckCircle2, ClipboardList, Send, TrendingUp, Users } from "lucide-react";
 import { toast } from "sonner";
 import {
   api,
+  type EmployeeProductivityCompliance,
   type EmployeeProductivityRecord,
   type EmployeeProductivityUpsertDto,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { PageHeader } from "@/components/PageHeader";
+import { ErrorBlock, LoadingBlock, PageHeader } from "@/components/PageHeader";
 import {
   Dialog,
   DialogContent,
@@ -22,9 +23,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { formatDate, todayLocal } from "@/lib/format";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  addWorkDays,
+  formatDate,
+  formatDateTime12h,
+  formatNumber,
+  todayWorkDate,
+} from "@/lib/format";
 
 type MetricKey = keyof EmployeeProductivityUpsertDto;
+type AdminPeriod = "today" | "7d" | "30d" | "custom" | "all";
 
 const METRICS: Array<{ key: MetricKey; labelKey: string }> = [
   { key: "callIntakeCount", labelKey: "productivity.metrics.callIntakeCount" },
@@ -52,14 +61,48 @@ function EmployeeProductivityPage() {
   const auth = useAuth();
   const qc = useQueryClient();
   const isAdmin = auth.hasRole("Admin");
+  const todayKey = todayWorkDate();
+
+  const [period, setPeriod] = useState<AdminPeriod>("today");
+  const [customFrom, setCustomFrom] = useState(() => addWorkDays(todayKey, -29));
+  const [customTo, setCustomTo] = useState(todayKey);
+
+  const periodRange = useMemo(() => {
+    switch (period) {
+      case "today":
+        return { from: todayKey, to: todayKey };
+      case "7d":
+        return { from: addWorkDays(todayKey, -6), to: todayKey };
+      case "30d":
+        return { from: addWorkDays(todayKey, -29), to: todayKey };
+      case "custom":
+        return { from: customFrom, to: customTo };
+      default:
+        return { from: undefined, to: undefined };
+    }
+  }, [period, todayKey, customFrom, customTo]);
+  const invalidCustomRange =
+    period === "custom" && (!customFrom || !customTo || customFrom > customTo);
 
   const productivity = useQuery({
-    queryKey: ["employee-productivity", isAdmin ? "all" : "mine"],
+    queryKey: [
+      "employee-productivity",
+      isAdmin ? "admin" : "mine",
+      isAdmin ? periodRange.from : undefined,
+      isAdmin ? periodRange.to : undefined,
+    ],
     queryFn: () =>
       api<EmployeeProductivityRecord[]>(
         isAdmin ? "/employee-productivity" : "/employee-productivity/mine",
+        isAdmin ? { query: { from: periodRange.from, to: periodRange.to } } : undefined,
       ),
-    enabled: auth.isStaff,
+    enabled: auth.isStaff && !invalidCustomRange,
+  });
+
+  const compliance = useQuery({
+    queryKey: ["employee-productivity", "compliance-today"],
+    queryFn: () => api<EmployeeProductivityCompliance>("/employee-productivity/compliance-today"),
+    enabled: auth.isStaff && isAdmin,
   });
 
   const submit = useMutation({
@@ -73,7 +116,6 @@ function EmployeeProductivityPage() {
   });
 
   const rows = productivity.data ?? [];
-  const todayKey = todayLocal();
   const todayReport = rows.find((row) => row.workDate.slice(0, 10) === todayKey);
 
   const summary = useMemo(() => {
@@ -82,6 +124,7 @@ function EmployeeProductivityPage() {
       total: 0,
       employees: 0,
       todayReports: 0,
+      averagePerReport: 0,
       byEmployee: new Map<string, number>(),
       recentEntries: [] as EmployeeProductivityRecord[],
       metricTotals: METRICS.reduce(
@@ -116,6 +159,7 @@ function EmployeeProductivityPage() {
       total,
       employees: byEmployee.size,
       todayReports,
+      averagePerReport: Math.round((total / rows.length) * 10) / 10,
       byEmployee,
       recentEntries,
       metricTotals,
@@ -181,36 +225,205 @@ function EmployeeProductivityPage() {
           }
         />
 
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <AnalyticsCard
-            icon={<ClipboardList className="h-5 w-5" />}
-            label={t("productivity.totalReports")}
-            value={String(summary.reports)}
-          />
-          <AnalyticsCard
-            icon={<Users className="h-5 w-5" />}
-            label={t("productivity.byEmployee")}
-            value={String(summary.employees)}
-          />
-          <AnalyticsCard
-            icon={<CheckCircle2 className="h-5 w-5" />}
-            label={t("productivity.todayReport")}
-            value={String(summary.todayReports)}
-          />
-          <AnalyticsCard
-            icon={<Activity className="h-5 w-5" />}
-            label={t("productivity.totalActions")}
-            value={String(summary.total)}
-            accent
-          />
+        <div className="rounded-2xl border border-border bg-card p-4 shadow-card">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+            <div className="space-y-2">
+              <div className="text-xs font-medium text-muted-foreground">
+                {t("productivity.period")}
+              </div>
+              <Tabs value={period} onValueChange={(value) => setPeriod(value as AdminPeriod)}>
+                <TabsList className="flex h-auto flex-wrap justify-start">
+                  <TabsTrigger value="today">{t("productivity.periodToday")}</TabsTrigger>
+                  <TabsTrigger value="7d">{t("productivity.period7d")}</TabsTrigger>
+                  <TabsTrigger value="30d">{t("productivity.period30d")}</TabsTrigger>
+                  <TabsTrigger value="custom">{t("productivity.periodCustom")}</TabsTrigger>
+                  <TabsTrigger value="all">{t("productivity.periodAll")}</TabsTrigger>
+                </TabsList>
+              </Tabs>
+            </div>
+            <div className="text-xs text-muted-foreground">
+              {periodRange.from && periodRange.to
+                ? t("productivity.showingRange", {
+                    from: formatDate(`${periodRange.from}T00:00:00`),
+                    to: formatDate(`${periodRange.to}T00:00:00`),
+                  })
+                : t("productivity.showingAllTime")}
+            </div>
+          </div>
+
+          {period === "custom" && (
+            <div className="mt-4 grid gap-3 border-t border-border pt-4 sm:grid-cols-2 lg:max-w-xl">
+              <div className="space-y-2">
+                <Label htmlFor="productivity-from" className="text-xs">
+                  {t("productivity.fromDate")}
+                </Label>
+                <Input
+                  id="productivity-from"
+                  type="date"
+                  value={customFrom}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (!value) return;
+                    setCustomFrom(value);
+                    if (customTo && value > customTo) setCustomTo(value);
+                  }}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="productivity-to" className="text-xs">
+                  {t("productivity.toDate")}
+                </Label>
+                <Input
+                  id="productivity-to"
+                  type="date"
+                  value={customTo}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (!value) return;
+                    setCustomTo(value);
+                    if (customFrom && value < customFrom) setCustomFrom(value);
+                  }}
+                />
+              </div>
+            </div>
+          )}
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-2">
+        {invalidCustomRange && <ErrorBlock message={t("productivity.invalidRange")} />}
+
+        {productivity.isLoading ? (
+          <LoadingBlock />
+        ) : productivity.isError ? (
+          <ErrorBlock error={productivity.error} />
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <AnalyticsCard
+              icon={<ClipboardList className="h-5 w-5" />}
+              label={t("productivity.totalReports")}
+              value={formatNumber(summary.reports)}
+            />
+            <AnalyticsCard
+              icon={<Users className="h-5 w-5" />}
+              label={t("productivity.employeesReporting")}
+              value={formatNumber(summary.employees)}
+            />
+            <AnalyticsCard
+              icon={<Activity className="h-5 w-5" />}
+              label={t("productivity.totalActions")}
+              value={formatNumber(summary.total)}
+              accent
+            />
+            <AnalyticsCard
+              icon={<TrendingUp className="h-5 w-5" />}
+              label={t("productivity.avgPerReport")}
+              value={formatNumber(summary.averagePerReport)}
+            />
+          </div>
+        )}
+
+        <section className="rounded-2xl border border-border bg-card p-5 shadow-card">
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="font-display text-lg font-semibold">
+                {t("productivity.todayCompliance")}
+              </h3>
+              <p className="text-sm text-muted-foreground">
+                {compliance.data
+                  ? t("productivity.complianceSummary", {
+                      submitted: compliance.data.submittedCount,
+                      total: compliance.data.expectedCount,
+                      missing: compliance.data.notSubmittedCount,
+                    })
+                  : formatDate(`${todayKey}T00:00:00`)}
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {t("productivity.complianceScope")}
+                {compliance.data
+                  ? ` · ${formatDate(`${compliance.data.workDate.slice(0, 10)}T00:00:00`)}`
+                  : ""}
+              </p>
+            </div>
+            {compliance.data && (
+              <Badge
+                variant="outline"
+                className={
+                  compliance.data.notSubmittedCount === 0
+                    ? "border-success/30 bg-success/15 text-success"
+                    : "border-warning/30 bg-warning/20 text-warning-foreground"
+                }
+              >
+                {t("productivity.submittedOfTotal", {
+                  submitted: compliance.data.submittedCount,
+                  total: compliance.data.expectedCount,
+                })}
+              </Badge>
+            )}
+          </div>
+
+          {compliance.isLoading ? (
+            <LoadingBlock />
+          ) : compliance.isError ? (
+            <ErrorBlock error={compliance.error} />
+          ) : compliance.data && compliance.data.employees.length > 0 ? (
+            <div className="grid gap-2 md:grid-cols-2">
+              {compliance.data.employees.map((employee) => (
+                <div
+                  key={employee.userId}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background px-3 py-2.5 text-sm"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate font-medium">
+                      {employee.fullName || employee.username}
+                    </div>
+                    <div className="truncate text-xs text-muted-foreground">
+                      {employee.jobTitle
+                        ? `${employee.username} · ${employee.jobTitle}`
+                        : employee.username}
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-end">
+                    <Badge
+                      variant="outline"
+                      className={
+                        employee.submitted
+                          ? "border-success/30 bg-success/15 text-success"
+                          : "border-warning/30 bg-warning/20 text-warning-foreground"
+                      }
+                    >
+                      {employee.submitted
+                        ? t("productivity.statusSubmitted")
+                        : t("productivity.statusNotSubmitted")}
+                    </Badge>
+                    {employee.submitted && employee.submittedAt && (
+                      <div className="mt-1 text-[11px] text-muted-foreground">
+                        {t("productivity.submittedAt", {
+                          time: formatDateTime12h(employee.submittedAt),
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-xl border border-border bg-background px-4 py-6 text-center text-sm text-muted-foreground">
+              {t("common.empty")}
+            </div>
+          )}
+        </section>
+
+        {productivity.isSuccess && (
+        <div className="space-y-4">
           <section className="rounded-2xl border border-border bg-card p-5 shadow-card">
-            <h3 className="mb-4 font-display text-lg font-semibold">
-              {t("productivity.analytics")}
-            </h3>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="font-display text-lg font-semibold">
+                {t("productivity.analytics")}
+              </h3>
+              <span className="text-xs text-muted-foreground">
+                {t("productivity.analyticsPeriodHint")}
+              </span>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {METRICS.map((metric) => (
                 <div key={metric.key} className="rounded-xl border border-border bg-background p-3">
                   <div className="text-xs text-muted-foreground">{t(metric.labelKey)}</div>
@@ -222,7 +435,7 @@ function EmployeeProductivityPage() {
             </div>
           </section>
 
-          <section className="rounded-2xl border border-border bg-card p-5 shadow-card lg:col-span-2">
+          <section className="rounded-2xl border border-border bg-card p-5 shadow-card">
             <h3 className="mb-4 font-display text-lg font-semibold">
               {t("productivity.employeeBreakdown")}
             </h3>
@@ -236,7 +449,7 @@ function EmployeeProductivityPage() {
               <div className="divide-y divide-border">
                 {employeeBreakdown.length === 0 ? (
                   <div className="px-4 py-6 text-center text-sm text-muted-foreground">
-                    {t("common.empty")}
+                    {t("productivity.noReportsInPeriod")}
                   </div>
                 ) : (
                   employeeBreakdown.map((employee) => (
@@ -318,7 +531,7 @@ function EmployeeProductivityPage() {
             <div className="space-y-2">
               {summary.recentEntries.length === 0 ? (
                 <div className="rounded-xl border border-border bg-background px-3 py-6 text-center text-sm text-muted-foreground">
-                  {t("common.empty")}
+                  {t("productivity.noReportsInPeriod")}
                 </div>
               ) : (
                 summary.recentEntries.map((entry) => {
@@ -347,6 +560,7 @@ function EmployeeProductivityPage() {
             </div>
           </section>
         </div>
+        )}
       </div>
     );
   }
@@ -381,16 +595,34 @@ function EmployeeProductivityPage() {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
         <section className="rounded-2xl border border-border bg-card p-5 shadow-card">
-          <div className="mb-4 flex items-start justify-between gap-3">
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <h3 className="font-display text-lg font-semibold">
                 {t("productivity.todayReport")}
               </h3>
               <p className="text-sm text-muted-foreground">
-                {todayReport ? t("common.updated") : t("productivity.submitReport")}
+                {todayReport
+                  ? t("productivity.todaySubmittedStatus", {
+                      time: formatDateTime12h(todayReport.updatedAt ?? todayReport.createdAt),
+                    })
+                  : t("productivity.todayNotSubmitted")}
               </p>
             </div>
-            {todayReport && <Badge variant="outline">{formatDate(todayReport.workDate)}</Badge>}
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <Badge variant="outline">{formatDate(`${todayKey}T00:00:00`)}</Badge>
+              <Badge
+                variant="outline"
+                className={
+                  todayReport
+                    ? "border-success/30 bg-success/15 text-success"
+                    : "border-warning/30 bg-warning/20 text-warning-foreground"
+                }
+              >
+                {todayReport
+                  ? t("productivity.statusSubmitted")
+                  : t("productivity.statusNotSubmitted")}
+              </Badge>
+            </div>
           </div>
 
           <form
@@ -428,7 +660,9 @@ function EmployeeProductivityPage() {
             <div className="flex justify-end">
               <Button type="submit" disabled={submit.isPending}>
                 <Send className="me-2 h-4 w-4" />
-                {t("productivity.submitReport")}
+                {todayReport
+                  ? t("productivity.updateReport")
+                  : t("productivity.submitReport")}
               </Button>
             </div>
           </form>

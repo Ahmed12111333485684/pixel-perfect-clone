@@ -105,6 +105,27 @@ export function todayLocal(): string {
   return `${year}-${month}-${day}`;
 }
 
+export const WORK_DATE_TIME_ZONE = "Asia/Riyadh";
+
+export function todayWorkDate(timeZone = WORK_DATE_TIME_ZONE): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    calendar: "gregory",
+    numberingSystem: "latn",
+  }).formatToParts(new Date());
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+export function addWorkDays(dateKey: string, days: number): string {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day + days));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
+}
+
 export function todayLocalDdMmYyyy(): string {
   const d = new Date();
   const day = String(d.getDate()).padStart(2, "0");

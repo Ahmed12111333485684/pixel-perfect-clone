@@ -1,47 +1,29 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useIsMobile } from "@/hooks/use-mobile";
-import {
-  api,
-  type PropertyDto,
-  type Owner,
-  type Lead,
-  type Contract,
-  type Payment,
-  type Sale,
-  type EmployeeProductivityRecord,
-  type Expense,
-} from "@/lib/api";
-import { useAuth } from "@/lib/auth";
-import {
-  Building2,
-  Users,
-  Inbox,
-  ScrollText,
-  ArrowRight,
-  ArrowUpRight,
-  ArrowDownRight,
-  TrendingUp,
-  AlertTriangle,
-  CheckCircle2,
-  Clock,
-  Plus,
-  Percent,
-  Wallet,
-  Activity,
-  Tag,
-  Receipt,
-  CreditCard,
-} from "lucide-react";
-import { PageHeader } from "@/components/PageHeader";
+import { api, type DashboardSummary } from "@/lib/api";
+import { PageHeader, ErrorBlock } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Money } from "@/components/icons/RiyalIcon";
-import { formatMoney, formatDate, formatNumber, todayLocal } from "@/lib/format";
+import { formatDate, formatDateTime, formatNumber } from "@/lib/format";
+import {
+  Building2,
+  Users,
+  Inbox,
+  ScrollText,
+  Plus,
+  Wallet,
+  Activity,
+  Bell,
+  Users2,
+  UserPlus,
+  ClipboardList,
+} from "lucide-react";
 import {
   ResponsiveContainer,
   AreaChart,
@@ -53,9 +35,6 @@ import {
   PieChart,
   Pie,
   Cell,
-  BarChart,
-  Bar,
-  Legend,
 } from "recharts";
 
 export const Route = createFileRoute("/app/")({
@@ -64,431 +43,286 @@ export const Route = createFileRoute("/app/")({
 
 type Period = "7d" | "30d" | "90d" | "12m";
 
-function periodToDays(p: Period): number {
-  return p === "7d" ? 7 : p === "30d" ? 30 : p === "90d" ? 90 : 365;
+function periodToDays(period: Period): number {
+  return period === "7d" ? 7 : period === "30d" ? 30 : period === "90d" ? 90 : 365;
+}
+
+const CATEGORY_COLORS: Record<string, string> = {
+  residential: "var(--primary)",
+  commercial: "var(--gold)",
+  mixed: "var(--success)",
+  other: "var(--muted-foreground)",
+};
+
+const DEAL_TYPE_COLORS: Record<string, string> = {
+  rental: "var(--primary)",
+  sale: "var(--gold)",
+  investment: "var(--success)",
+  other: "var(--muted-foreground)",
+};
+
+const CONTRACT_STATUS_COLORS: Record<string, string> = {
+  active: "var(--success)",
+  expiringSoon: "var(--warning)",
+  expired: "var(--destructive)",
+  missingExpiry: "var(--muted-foreground)",
+};
+
+function formatTrendLabel(start: string, granularity: "day" | "week" | "month", locale: string) {
+  const date = new Date(start);
+  if (Number.isNaN(date.getTime())) return start;
+  return granularity === "month"
+    ? date.toLocaleDateString(locale, {
+        month: "short",
+        year: "2-digit",
+        calendar: "gregory",
+        numberingSystem: "latn",
+      })
+    : date.toLocaleDateString(locale, {
+        month: "short",
+        day: "numeric",
+        calendar: "gregory",
+        numberingSystem: "latn",
+      });
+}
+
+function contractStatusPillClass(status: string) {
+  if (status === "active") return "bg-success/15 text-success";
+  if (status === "expiringSoon") return "bg-warning/20 text-warning-foreground";
+  if (status === "expired") return "bg-destructive/15 text-destructive";
+  return "bg-muted text-muted-foreground";
 }
 
 function Dashboard() {
   const { t, i18n } = useTranslation();
-  const auth = useAuth();
   const isRtl = i18n.language === "ar";
   const isMobile = useIsMobile();
-  const [period, setPeriod] = useState<Period>("30d");
+  const [period, setPeriod] = useState<Period>("12m");
+  const days = periodToDays(period);
 
-  const properties = useQuery({
-    queryKey: ["properties"],
-    queryFn: () => api<PropertyDto[]>("/properties"),
-  });
-  const owners = useQuery({
-    queryKey: ["owners"],
-    queryFn: () => api<Owner[]>("/owners"),
-    enabled: auth.isStaff,
-  });
-  const leads = useQuery({
-    queryKey: ["leads"],
-    queryFn: () => api<Lead[]>("/leads"),
-    enabled: auth.isStaff,
-  });
-  const contracts = useQuery({
-    queryKey: ["contracts"],
-    queryFn: () => api<Contract[]>("/contracts"),
-    enabled: auth.hasRole("Admin") || auth.user?.screenPermissions.includes("/app/contracts"),
-  });
-  const payments = useQuery({
-    queryKey: ["payments"],
-    queryFn: () => api<Payment[]>("/payments"),
-    enabled: auth.hasRole("Admin") || auth.user?.screenPermissions.includes("/app/payments"),
-  });
-  const sales = useQuery({
-    queryKey: ["sales"],
-    queryFn: () => api<Sale[]>("/sales"),
-  });
-  const productivity = useQuery({
-    queryKey: ["employee-productivity"],
-    queryFn: () => api<EmployeeProductivityRecord[]>("/employee-productivity"),
-    enabled: auth.hasRole("Admin"),
-  });
-  const expenses = useQuery({
-    queryKey: ["expenses", new Date().getFullYear(), new Date().getMonth() + 1],
-    queryFn: () =>
-      api<Expense[]>("/api/expenses", {
-        query: {
-          year: new Date().getFullYear(),
-          month: new Date().getMonth() + 1,
-        },
-      }),
-    enabled: auth.hasRole("Admin"),
+  const summary = useQuery({
+    queryKey: ["dashboard-summary", days],
+    queryFn: () => api<DashboardSummary>("/api/dashboard/summary", { query: { days } }),
+    staleTime: 60_000,
+    placeholderData: (previous) => previous,
   });
 
-  const loading =
-    properties.isLoading ||
-    contracts.isLoading ||
-    payments.isLoading ||
-    sales.isLoading ||
-    productivity.isLoading ||
-    expenses.isLoading;
+  const data = summary.data;
+  const can = data?.canView;
+  const loading = summary.isLoading;
 
-  // ---------- Derived KPIs ----------
-  const stats = useMemo(() => {
-    const props = properties.data ?? [];
-    const conts = contracts.data ?? [];
-    const pays = payments.data ?? [];
-    const sls = sales.data ?? [];
-    const lds = leads.data ?? [];
+  const categoryLabel = (key: string) =>
+    t(`dashboard.category.${key}`, { defaultValue: key });
+  const dealTypeLabel = (key: string) =>
+    t(`dashboard.dealType.${key}`, { defaultValue: key });
+  const contractStatusLabel = (key: string) =>
+    t(`dashboard.contractStatus.${key}`, { defaultValue: key });
 
-    const now = Date.now();
-    const periodMs = periodToDays(period) * 24 * 60 * 60 * 1000;
-    const since = now - periodMs;
-    const prevSince = since - periodMs;
+  const trendData = useMemo(() => {
+    const granularity = data?.charts.trendGranularity ?? "month";
+    const locale = isRtl ? "ar-SA" : "en-US";
+    return (data?.charts.activityTrend ?? []).map((point) => ({
+      label: formatTrendLabel(point.start, granularity, locale),
+      listings: point.listings,
+      seekers: point.seekers,
+      brokerageContracts: point.brokerageContracts,
+    }));
+  }, [data?.charts.activityTrend, data?.charts.trendGranularity, isRtl]);
 
-    const within = <T extends { createdAt: string }>(arr: T[], from: number, to: number) =>
-      arr.filter((x) => {
-        const d = new Date(x.createdAt).getTime();
-        return d >= from && d < to;
+  const listingCategoryData = useMemo(
+    () =>
+      (data?.charts.listingsByCategory ?? []).map((item) => ({
+        name: categoryLabel(item.key),
+        value: item.count,
+        color: CATEGORY_COLORS[item.key] ?? "var(--muted-foreground)",
+      })),
+    [data?.charts.listingsByCategory, t],
+  );
+
+  const listingDealTypeData = useMemo(
+    () =>
+      (data?.charts.listingsByType ?? []).map((item) => ({
+        name: dealTypeLabel(item.key),
+        value: item.count,
+        color: DEAL_TYPE_COLORS[item.key] ?? "var(--muted-foreground)",
+      })),
+    [data?.charts.listingsByType, t],
+  );
+
+  const seekerCategoryData = useMemo(
+    () =>
+      (data?.charts.seekersByCategory ?? []).map((item) => ({
+        name: categoryLabel(item.key),
+        value: item.count,
+        color: CATEGORY_COLORS[item.key] ?? "var(--muted-foreground)",
+      })),
+    [data?.charts.seekersByCategory, t],
+  );
+
+  const seekerDealTypeData = useMemo(
+    () =>
+      (data?.charts.seekersByType ?? []).map((item) => ({
+        name: dealTypeLabel(item.key),
+        value: item.count,
+        color: DEAL_TYPE_COLORS[item.key] ?? "var(--muted-foreground)",
+      })),
+    [data?.charts.seekersByType, t],
+  );
+
+  const contractStatusData = useMemo(
+    () =>
+      (data?.charts.brokerageStatus ?? []).map((item) => ({
+        name: contractStatusLabel(item.key),
+        value: item.count,
+        color: CONTRACT_STATUS_COLORS[item.key] ?? "var(--muted-foreground)",
+      })),
+    [data?.charts.brokerageStatus, t],
+  );
+
+  const hasTrend = trendData.some(
+    (point) => point.listings + point.seekers + point.brokerageContracts > 0,
+  );
+
+  const listingItems: ListItem[] = (data?.recent.listings ?? []).map((item) => ({
+    key: item.id,
+    primary: item.offerCode || `#${item.id}`,
+    secondary: [
+      categoryLabel(item.category),
+      dealTypeLabel(item.dealType),
+      item.ownerName,
+      item.city,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    meta: formatDate(item.createdAt),
+  }));
+
+  const seekerItems: ListItem[] = (data?.recent.seekers ?? []).map((item) => ({
+    key: item.id,
+    primary: item.fullName || item.serialNumber || `#${item.id}`,
+    secondary: [
+      categoryLabel(item.category),
+      dealTypeLabel(item.dealType),
+      item.propertyType,
+      item.city,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    meta: formatDate(item.createdAt),
+  }));
+
+  const contractItems: ListItem[] = (data?.recent.brokerageContracts ?? []).map((item) => ({
+    key: item.id,
+    primary: item.brokerageContract || item.listingOfferCode || `#${item.listingId}`,
+    secondary: [
+      item.listingOwnerName,
+      item.expiryDate
+        ? formatDate(item.expiryDate)
+        : item.expiryStatus === "missingExpiry"
+          ? t("dashboard.missingExpiry")
+          : null,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    tail: (
+      <span
+        className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium ${contractStatusPillClass(item.expiryStatus)}`}
+      >
+        {contractStatusLabel(item.expiryStatus)}
+      </span>
+    ),
+  }));
+
+  const notificationItems: ListItem[] = (data?.notifications?.recent ?? []).map((item) => ({
+    key: item.id,
+    primary:
+      (isRtl ? item.title || item.titleEn : item.titleEn || item.title) || t("notifications.title"),
+    secondary:
+      (isRtl ? item.summary || item.summaryEn : item.summaryEn || item.summary) || undefined,
+    meta: formatDateTime(item.createdAt),
+    tail: !item.isRead ? (
+      <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+        {t("notifications.unread")}
+      </span>
+    ) : undefined,
+  }));
+
+  const quickActions = useMemo(() => {
+    const items: Array<{ to: string; icon: ReactNode; label: string; badge?: string }> = [];
+    if (!data) return items;
+
+    if (data.scope === "partner") {
+      items.push({
+        to: "/partner/my-properties",
+        icon: <Building2 className="h-4 w-4" />,
+        label: t("nav.myProperties"),
       });
+      items.push({
+        to: "/partner/submit-property",
+        icon: <Inbox className="h-4 w-4" />,
+        label: t("nav.submitProperty"),
+      });
+      return items;
+    }
 
-    const paidPays = pays.filter((p) => p.status === "Paid");
-    const periodRevenue = paidPays
-      .filter((p) => {
-        const d = new Date(p.paidDate ?? p.createdAt).getTime();
-        return d >= since && d < now;
-      })
-      .reduce((sum, p) => sum + Number(p.amount || 0), 0);
-    const prevRevenue = paidPays
-      .filter((p) => {
-        const d = new Date(p.paidDate ?? p.createdAt).getTime();
-        return d >= prevSince && d < since;
-      })
-      .reduce((sum, p) => sum + Number(p.amount || 0), 0);
-    const revenueDelta =
-      prevRevenue === 0
-        ? periodRevenue > 0
-          ? 100
-          : 0
-        : ((periodRevenue - prevRevenue) / prevRevenue) * 100;
-
-    const periodSales = sls
-      .filter((s) => new Date(s.soldAt).getTime() >= since)
-      .reduce((sum, s) => sum + Number(s.salePrice || 0), 0);
-    const prevSales = sls
-      .filter((s) => {
-        const d = new Date(s.soldAt).getTime();
-        return d >= prevSince && d < since;
-      })
-      .reduce((sum, s) => sum + Number(s.salePrice || 0), 0);
-    const salesDelta =
-      prevSales === 0 ? (periodSales > 0 ? 100 : 0) : ((periodSales - prevSales) / prevSales) * 100;
-
-    const approved = props.filter((p) => p.status === "Approved").length;
-    const sold = props.filter((p) => p.status === "Sold").length;
-    const pending = props.filter((p) => p.status === "Pending").length;
-    const rejected = props.filter((p) => p.status === "Rejected").length;
-    const rentable = approved;
-    const activeContracts = conts.filter((c) => c.status === "Active").length;
-    const occupancy = rentable > 0 ? (activeContracts / rentable) * 100 : 0;
-
-    const overdue = pays.filter((p) => p.status === "Overdue").length;
-    const overdueAmount = pays
-      .filter((p) => p.status === "Overdue")
-      .reduce((s, p) => s + Number(p.amount || 0), 0);
-
-    const closedWon = lds.filter((l) => l.status === "ClosedWon").length;
-    const closedLost = lds.filter((l) => l.status === "ClosedLost").length;
-    const totalClosed = closedWon + closedLost;
-    const conversion = totalClosed > 0 ? (closedWon / totalClosed) * 100 : 0;
-
-    const openLeads = lds.filter(
-      (l) => l.status !== "ClosedLost" && l.status !== "ClosedWon",
-    ).length;
-
-    const avgRent =
-      activeContracts > 0
-        ? conts
-            .filter((c) => c.status === "Active")
-            .reduce((s, c) => s + Number(c.monthlyRent || 0), 0) / activeContracts
-        : 0;
-
-    const avgSalePrice =
-      sls.length > 0 ? sls.reduce((s, x) => s + Number(x.salePrice || 0), 0) / sls.length : 0;
-
-    const portfolioValue =
-      sls.reduce((s, x) => s + Number(x.salePrice || 0), 0) +
-      conts
-        .filter((c) => c.status === "Active")
-        .reduce((s, c) => s + Number(c.monthlyRent || 0) * 12, 0);
-
-    return {
-      periodRevenue,
-      revenueDelta,
-      periodSales,
-      salesDelta,
-      approved,
-      sold,
-      pending,
-      rejected,
-      activeContracts,
-      occupancy,
-      overdue,
-      overdueAmount,
-      conversion,
-      openLeads,
-      avgRent,
-      avgSalePrice,
-      portfolioValue,
-      counts: {
-        properties: props.length,
-        owners: owners.data?.length ?? 0,
-        contracts: conts.length,
-        leads: lds.length,
-      },
-      _within: within,
-    };
-  }, [properties.data, contracts.data, payments.data, sales.data, leads.data, owners.data, period]);
-
-  // ---------- Chart data ----------
-  const revenueSeries = useMemo(() => {
-    const pays = payments.data ?? [];
-    const sls = sales.data ?? [];
-    const months: { key: string; label: string; rent: number; sales: number; total: number }[] = [];
-    const now = new Date();
-    for (let i = 11; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-      months.push({
-        key,
-        label: d.toLocaleDateString(i18n.language, { month: "short" }),
-        rent: 0,
-        sales: 0,
-        total: 0,
+    if (can?.listings) {
+      items.push({
+        to: "/app/listings",
+        icon: <Plus className="h-4 w-4" />,
+        label: t("dashboard.addListing"),
       });
     }
-    const idx = new Map(months.map((m, i) => [m.key, i]));
-    for (const p of pays) {
-      if (p.status !== "Paid") continue;
-      const d = new Date(p.paidDate ?? p.createdAt);
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-      const i = idx.get(key);
-      if (i !== undefined) months[i].rent += Number(p.amount || 0);
+    if (can?.seekers) {
+      items.push({
+        to: "/app/residential-seekers",
+        icon: <Inbox className="h-4 w-4" />,
+        label: t("dashboard.addRequest"),
+      });
     }
-    for (const s of sls) {
-      const d = new Date(s.soldAt);
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-      const i = idx.get(key);
-      if (i !== undefined) months[i].sales += Number(s.salePrice || 0);
+    if (can?.partners) {
+      items.push({
+        to: "/app/partners",
+        icon: <UserPlus className="h-4 w-4" />,
+        label: t("dashboard.managePartners"),
+      });
     }
-    months.forEach((m) => (m.total = m.rent + m.sales));
-    return months;
-  }, [payments.data, sales.data, i18n.language]);
+    if (can?.notifications && data.notifications) {
+      items.push({
+        to: "/app/notifications",
+        icon: <Bell className="h-4 w-4" />,
+        label: t("nav.notifications"),
+        badge: data.notifications.unread > 0 ? String(data.notifications.unread) : undefined,
+      });
+    }
+    if (data.role === "Admin" || data.role === "Employee") {
+      items.push({
+        to: "/app/employee-productivity",
+        icon: <ClipboardList className="h-4 w-4" />,
+        label:
+          data.role === "Admin" ? t("productivity.pageTitle") : t("dashboard.myProductivity"),
+      });
+    }
+    return items;
+  }, [data, t]);
 
-  const propertyStatusData = useMemo(() => {
-    const props = properties.data ?? [];
-    return [
-      {
-        name: t("propertyStatus.Approved"),
-        value: props.filter((p) => p.status === "Approved").length,
-        color: "var(--success)",
-      },
-      {
-        name: t("propertyStatus.Pending"),
-        value: props.filter((p) => p.status === "Pending").length,
-        color: "var(--warning)",
-      },
-      {
-        name: t("propertyStatus.Sold"),
-        value: props.filter((p) => p.status === "Sold").length,
-        color: "var(--gold)",
-      },
-      {
-        name: t("propertyStatus.Rejected"),
-        value: props.filter((p) => p.status === "Rejected").length,
-        color: "var(--destructive)",
-      },
-    ].filter((d) => d.value > 0);
-  }, [properties.data, t]);
-
-  const propertyTypeData = useMemo(() => {
-    const props = properties.data ?? [];
-    const map = new Map<string, number>();
-    for (const p of props) map.set(p.type || "—", (map.get(p.type || "—") ?? 0) + 1);
-    return Array.from(map.entries())
-      .map(([name, value]) => ({ name, value }))
-      .sort((a, b) => b.value - a.value)
-      .slice(0, 6);
-  }, [properties.data]);
-
-  const leadsFunnelData = useMemo(() => {
-    const lds = leads.data ?? [];
-    return [
-      { name: t("leadStatus.New"), value: lds.filter((l) => l.status === "New").length },
-      {
-        name: t("leadStatus.Contacted"),
-        value: lds.filter((l) => l.status === "Contacted").length,
-      },
-      {
-        name: t("leadStatus.Qualified"),
-        value: lds.filter((l) => l.status === "Qualified").length,
-      },
-      {
-        name: t("leadStatus.ClosedWon"),
-        value: lds.filter((l) => l.status === "ClosedWon").length,
-      },
-    ];
-  }, [leads.data, t]);
-
-  const leadsByIntentData = useMemo(() => {
-    const lds = leads.data ?? [];
-    return (["Buy", "Rent", "Sell", "LetOut"] as const)
-      .map((k) => ({
-        name: t(`intent.${k}`),
-        value: lds.filter((l) => l.intent === k).length,
-      }))
-      .filter((d) => d.value > 0);
-  }, [leads.data, t]);
-
-  const paymentsBreakdownData = useMemo(() => {
-    const pays = payments.data ?? [];
-    return [
-      {
-        name: t("paymentStatus.Paid"),
-        value: pays.filter((p) => p.status === "Paid").length,
-        color: "var(--success)",
-      },
-      {
-        name: t("paymentStatus.Pending"),
-        value: pays.filter((p) => p.status === "Pending").length,
-        color: "var(--warning)",
-      },
-      {
-        name: t("paymentStatus.Overdue"),
-        value: pays.filter((p) => p.status === "Overdue").length,
-        color: "var(--destructive)",
-      },
-    ].filter((d) => d.value > 0);
-  }, [payments.data, t]);
-
-  const recentLeads = useMemo(
-    () =>
-      [...(leads.data ?? [])]
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-        .slice(0, 5),
-    [leads.data],
+  const expensesMax = Math.max(...(data?.expenses?.byCategory.map((item) => item.amount) ?? []), 1);
+  const productivityMax = Math.max(
+    ...(data?.productivity?.byEmployee.map((item) => item.totalActions) ?? []),
+    1,
   );
-  const recentSales = useMemo(
-    () =>
-      [...(sales.data ?? [])]
-        .sort((a, b) => new Date(b.soldAt).getTime() - new Date(a.soldAt).getTime())
-        .slice(0, 5),
-    [sales.data],
-  );
-  const upcomingPayments = useMemo(() => {
-    const now = Date.now();
-    return [...(payments.data ?? [])]
-      .filter(
-        (p) =>
-          p.status !== "Paid" && new Date(p.dueDate).getTime() >= now - 7 * 24 * 60 * 60 * 1000,
-      )
-      .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime())
-      .slice(0, 6);
-  }, [payments.data]);
-
-  const topOwners = useMemo(() => {
-    const props = properties.data ?? [];
-    const map = new Map<number, number>();
-    for (const p of props) map.set(p.ownerId, (map.get(p.ownerId) ?? 0) + 1);
-    const ownerById = new Map((owners.data ?? []).map((o) => [o.id, o]));
-    return Array.from(map.entries())
-      .map(([id, count]) => ({ id, count, owner: ownerById.get(id) }))
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 5);
-  }, [properties.data, owners.data]);
-
-  const productivitySummary = useMemo(() => {
-    const rows = productivity.data ?? [];
-    const totals = rows.reduce(
-      (acc, row) => {
-        const callIntakeCount = Number(row.callIntakeCount ?? 0);
-        const servedClientsCount = Number(row.servedClientsCount ?? 0);
-        const officeVisitorsCount = Number(row.officeVisitorsCount ?? 0);
-        const whatsappClientsCount = Number(row.whatsappClientsCount ?? 0);
-        const googleMapsReviewsCount = Number(row.googleMapsReviewsCount ?? 0);
-        const brokerageContractsCount = Number(row.brokerageContractsCount ?? 0);
-        const leaseContractsCount = Number(row.leaseContractsCount ?? 0);
-        const propertyPhotographyCount = Number(row.propertyPhotographyCount ?? 0);
-        const hashemPropertyPhotographyCount = Number(row.hashemPropertyPhotographyCount ?? 0);
-        const inspectionCount = Number(row.inspectionCount ?? 0);
-        const contentWritingCount = Number(row.contentWritingCount ?? 0);
-        const total =
-          callIntakeCount +
-          servedClientsCount +
-          officeVisitorsCount +
-          whatsappClientsCount +
-          googleMapsReviewsCount +
-          brokerageContractsCount +
-          leaseContractsCount +
-          propertyPhotographyCount +
-          hashemPropertyPhotographyCount +
-          inspectionCount +
-          contentWritingCount;
-
-        acc.reports += 1;
-        acc.total += total;
-        acc.callIntakeCount += callIntakeCount;
-        acc.servedClientsCount += servedClientsCount;
-        acc.officeVisitorsCount += officeVisitorsCount;
-        acc.whatsappClientsCount += whatsappClientsCount;
-        acc.googleMapsReviewsCount += googleMapsReviewsCount;
-        acc.brokerageContractsCount += brokerageContractsCount;
-        acc.leaseContractsCount += leaseContractsCount;
-        acc.propertyPhotographyCount += propertyPhotographyCount;
-        acc.hashemPropertyPhotographyCount += hashemPropertyPhotographyCount;
-        acc.inspectionCount += inspectionCount;
-        acc.contentWritingCount += contentWritingCount;
-        acc.byEmployee.set(
-          row.employeeUsername,
-          (acc.byEmployee.get(row.employeeUsername) ?? 0) + total,
-        );
-        return acc;
-      },
-      {
-        reports: 0,
-        total: 0,
-        callIntakeCount: 0,
-        servedClientsCount: 0,
-        officeVisitorsCount: 0,
-        whatsappClientsCount: 0,
-        googleMapsReviewsCount: 0,
-        brokerageContractsCount: 0,
-        leaseContractsCount: 0,
-        propertyPhotographyCount: 0,
-        hashemPropertyPhotographyCount: 0,
-        inspectionCount: 0,
-        contentWritingCount: 0,
-        byEmployee: new Map<string, number>(),
-      },
-    );
-
-    const todayKey = todayLocal();
-    const todayReports = rows.filter((row) => row.workDate.slice(0, 10) === todayKey);
-    const recentEntries = [...rows]
-      .sort((left, right) => new Date(right.workDate).getTime() - new Date(left.workDate).getTime())
-      .slice(0, 5);
-
-    return {
-      ...totals,
-      employees: totals.byEmployee.size,
-      todayReports: todayReports.length,
-      recentEntries,
-      topEmployee: Array.from(totals.byEmployee.entries()).sort(
-        (left, right) => right[1] - left[1],
-      )[0],
-    };
-  }, [productivity.data]);
 
   return (
     <div className={isMobile ? "space-y-4" : "space-y-6"}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <PageHeader title={t("dashboard.title")} subtitle={t("dashboard.subtitle")} />
-        <Tabs value={period} onValueChange={(v) => setPeriod(v as Period)}>
+        <PageHeader
+          title={t("dashboard.title")}
+          subtitle={
+            data?.scope === "partner" && data.partnerName
+              ? t("dashboard.partnerSubtitle", { name: data.partnerName })
+              : t("dashboard.subtitle")
+          }
+        />
+        <Tabs value={period} onValueChange={(value) => setPeriod(value as Period)}>
           <TabsList>
             <TabsTrigger value="7d">{t("dashboard.last7Days")}</TabsTrigger>
             <TabsTrigger value="30d">{t("dashboard.last30Days")}</TabsTrigger>
@@ -498,592 +332,529 @@ function Dashboard() {
         </Tabs>
       </div>
 
-      {/* Hero KPIs */}
-      <div className={`grid ${isMobile ? "gap-3" : "gap-4"} sm:grid-cols-2 lg:grid-cols-4`}>
-        <KpiCard
-          label={t("dashboard.totalRevenue")}
-          value={<Money amount={stats.periodRevenue} />}
-          delta={stats.revenueDelta}
-          icon={<Wallet className="h-5 w-5" />}
-          accent="gold"
-          loading={loading}
-        />
-        <KpiCard
-          label={t("dashboard.salesVolume")}
-          value={<Money amount={stats.periodSales} />}
-          delta={stats.salesDelta}
-          icon={<TrendingUp className="h-5 w-5" />}
-          loading={loading}
-        />
-        <KpiCard
-          label={t("dashboard.occupancyRate")}
-          value={`${stats.occupancy.toFixed(1)}%`}
-          subtitle={
-            !auth.isStaff
-              ? `${stats.activeContracts} /${stats.approved} ${t("nav.properties").toLowerCase()}`
-              : `${stats.activeContracts} / ${stats.approved}`
-          }
-          icon={<Percent className="h-5 w-5" />}
-          tone="success"
-          loading={loading}
-          help={!auth.isStaff ? t("dashboard.occupancyHelp") : undefined}
-        />
-        <KpiCard
-          label={t("dashboard.conversionRate")}
-          value={`${stats.conversion.toFixed(1)}%`}
-          subtitle={`${stats.openLeads} ${t("dashboard.leads").toLowerCase()}`}
-          icon={<Activity className="h-5 w-5" />}
-          tone="info"
-          loading={loading}
-        />
-      </div>
+      {loading && !data ? (
+        <div className="space-y-4 sm:space-y-6">
+          <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(210px,1fr))]">
+            {[0, 1, 2, 3].map((item) => (
+              <Skeleton key={item} className="h-32 w-full rounded-2xl" />
+            ))}
+          </div>
+          <Skeleton className="h-[340px] w-full rounded-2xl" />
+          <div className="grid gap-4 lg:grid-cols-2">
+            {[0, 1, 2, 3].map((item) => (
+              <Skeleton key={item} className="h-64 w-full rounded-2xl" />
+            ))}
+          </div>
+        </div>
+      ) : summary.isError && !data ? (
+        <div className="space-y-3">
+          <ErrorBlock error={summary.error} />
+          <Button variant="outline" onClick={() => summary.refetch()}>
+            {t("common.refresh")}
+          </Button>
+        </div>
+      ) : data ? (
+        <>
+          {summary.isError && <ErrorBlock error={summary.error} />}
 
-      {/* Secondary KPIs */}
-      <div className={`grid ${isMobile ? "gap-3" : "gap-4"} sm:grid-cols-2 lg:grid-cols-4`}>
-        <MiniStat
-          icon={<Building2 className="h-4 w-4" />}
-          label={t("dashboard.properties")}
-          value={stats.counts.properties}
-          to="/app/properties"
-          loading={properties.isLoading}
-        />
-        {auth.isStaff && (
-          <MiniStat
-            icon={<Users className="h-4 w-4" />}
-            label={t("dashboard.owners")}
-            value={stats.counts.owners}
-            to="/app/owners"
-            loading={owners.isLoading}
-          />
-        )}
-        <MiniStat
-          icon={<ScrollText className="h-4 w-4" />}
-          label={t("dashboard.contracts")}
-          value={stats.activeContracts}
-          to="/app/contracts"
-          loading={contracts.isLoading}
-        />
-        <MiniStat
-          icon={<AlertTriangle className="h-4 w-4" />}
-          label={t("dashboard.overduePayments")}
-          value={stats.overdue}
-          subtitle={formatMoney(stats.overdueAmount)}
-          to="/app/payments"
-          loading={payments.isLoading}
-          tone="destructive"
-        />
-      </div>
+          <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(210px,1fr))]">
+            {can?.listings && (
+              <KpiCard
+                label={t("dashboard.totalListings")}
+                value={formatNumber(data.kpis.listings.total)}
+                subtitle={t("dashboard.newInPeriodCount", {
+                  count: formatNumber(data.kpis.listings.newInPeriod),
+                })}
+                icon={<Building2 className="h-5 w-5" />}
+                accent="gold"
+              />
+            )}
+            {can?.seekers && (
+              <KpiCard
+                label={t("dashboard.totalSeekers")}
+                value={formatNumber(data.kpis.seekers.total)}
+                subtitle={t("dashboard.newInPeriodCount", {
+                  count: formatNumber(data.kpis.seekers.newInPeriod),
+                })}
+                icon={<Users className="h-5 w-5" />}
+                tone="info"
+              />
+            )}
+            {can?.brokerageContracts && (
+              <KpiCard
+                label={t("dashboard.activeBrokerageContracts")}
+                value={formatNumber(data.kpis.brokerageContracts.active)}
+                subtitle={t("dashboard.expiringIn30DaysCount", {
+                  count: formatNumber(data.kpis.brokerageContracts.expiringSoon),
+                })}
+                icon={<ScrollText className="h-5 w-5" />}
+                tone="success"
+              />
+            )}
+            {can?.partners && data.kpis.partners && (
+              <KpiCard
+                label={t("dashboard.partnersCount")}
+                value={formatNumber(data.kpis.partners.total)}
+                subtitle={t("dashboard.newInPeriodCount", {
+                  count: formatNumber(data.kpis.partners.newInPeriod),
+                })}
+                icon={<Users2 className="h-5 w-5" />}
+              />
+            )}
+            {can?.notifications && data.notifications && (
+              <KpiCard
+                label={t("dashboard.unreadNotifications")}
+                value={formatNumber(data.notifications.unread)}
+                icon={<Bell className="h-5 w-5" />}
+                tone={data.notifications.unread > 0 ? "destructive" : "success"}
+              />
+            )}
+          </div>
 
-      {/* Charts row 1: revenue trend + property mix */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        <ChartCard title={t("dashboard.revenueTrend")} className="lg:col-span-2">
-          {loading ? (
-            <Skeleton className="h-[280px] w-full" />
-          ) : (
-            <ResponsiveContainer width="100%" height={isMobile ? 200 : 280}>
-              <AreaChart data={revenueSeries} margin={{ left: 4, right: 12, top: 8, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="grad-rent" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="var(--primary)" stopOpacity={0.35} />
-                    <stop offset="95%" stopColor="var(--primary)" stopOpacity={0} />
-                  </linearGradient>
-                  <linearGradient id="grad-sales" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="var(--gold)" stopOpacity={0.45} />
-                    <stop offset="95%" stopColor="var(--gold)" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                <XAxis
-                  dataKey="label"
-                  stroke="var(--muted-foreground)"
-                  fontSize={12}
-                  tickLine={false}
-                  axisLine={false}
-                  reversed={isRtl}
-                />
-                <YAxis
-                  stroke="var(--muted-foreground)"
-                  fontSize={12}
-                  tickLine={false}
-                  axisLine={false}
-                  tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(v))}
-                  orientation={isRtl ? "right" : "left"}
-                />
-                <Tooltip content={<ChartTooltip />} />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Area
-                  type="monotone"
-                  dataKey="rent"
-                  name={t("common.monthlyRent")}
-                  stroke="var(--primary)"
-                  fill="url(#grad-rent)"
-                  strokeWidth={2}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="sales"
-                  name={t("nav.sales")}
-                  stroke="var(--gold)"
-                  fill="url(#grad-sales)"
-                  strokeWidth={2}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          )}
-        </ChartCard>
-
-        <ChartCard title={t("dashboard.propertyMix")}>
-          {loading ? (
-            <Skeleton className="h-[280px] w-full" />
-          ) : propertyStatusData.length === 0 ? (
-            <EmptyChart label={t("dashboard.noData")} />
-          ) : (
-            <ResponsiveContainer width="100%" height={isMobile ? 200 : 280}>
-              <PieChart>
-                <Pie
-                  data={propertyStatusData}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={60}
-                  outerRadius={95}
-                  paddingAngle={2}
+          {(can?.listings || can?.brokerageContracts) && (
+            <div className="grid gap-4 lg:grid-cols-2">
+              {can?.listings && (
+                <StatPanel
+                  title={t("dashboard.totalListings")}
+                  icon={<Building2 className="h-4 w-4" />}
                 >
-                  {propertyStatusData.map((entry, i) => (
-                    <Cell key={i} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip content={<ChartTooltip />} />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-              </PieChart>
-            </ResponsiveContainer>
+                  <DetailMetric
+                    label={t("dashboard.publicListings")}
+                    value={formatNumber(data.kpis.listings.publicVisible)}
+                  />
+                  <DetailMetric
+                    label={t("dashboard.officeListings")}
+                    value={formatNumber(data.kpis.listings.officeListings)}
+                  />
+                  <DetailMetric
+                    label={t("dashboard.newInPeriod")}
+                    value={formatNumber(data.kpis.listings.newInPeriod)}
+                    tone="success"
+                  />
+                </StatPanel>
+              )}
+              {can?.brokerageContracts && (
+                <StatPanel
+                  title={t("dashboard.brokerageStatus")}
+                  icon={<ScrollText className="h-4 w-4" />}
+                >
+                  <DetailMetric
+                    label={t("dashboard.newInPeriod")}
+                    value={formatNumber(data.kpis.brokerageContracts.newInPeriod)}
+                    tone="success"
+                  />
+                  <DetailMetric
+                    label={t("dashboard.expiringSoon")}
+                    value={formatNumber(data.kpis.brokerageContracts.expiringSoon)}
+                    tone="warning"
+                  />
+                  <DetailMetric
+                    label={t("dashboard.expiredContracts")}
+                    value={formatNumber(data.kpis.brokerageContracts.expired)}
+                    tone="destructive"
+                  />
+                  <DetailMetric
+                    label={t("dashboard.missingExpiry")}
+                    value={formatNumber(data.kpis.brokerageContracts.missingExpiry)}
+                  />
+                </StatPanel>
+              )}
+            </div>
           )}
-        </ChartCard>
-      </div>
 
-      {/* Charts row 2: leads funnel, payments, property types */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        {auth.isStaff && (
-          <ChartCard title={t("dashboard.leadsFunnel")}>
-            {leads.isLoading ? (
-              <Skeleton className="h-[240px] w-full" />
+          <ChartCard
+            title={t("dashboard.activityTrend")}
+            hint={t("dashboard.activityTrendHint")}
+          >
+            {!hasTrend ? (
+              <EmptyChart label={t("dashboard.noData")} />
             ) : (
-              <ResponsiveContainer width="100%" height={isMobile ? 180 : 240}>
-                <BarChart data={leadsFunnelData} margin={{ left: 4, right: 12, top: 8, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                  <XAxis
-                    dataKey="name"
-                    stroke="var(--muted-foreground)"
-                    fontSize={11}
-                    tickLine={false}
-                    axisLine={false}
-                    reversed={isRtl}
-                  />
-                  <YAxis
-                    stroke="var(--muted-foreground)"
-                    fontSize={11}
-                    tickLine={false}
-                    axisLine={false}
-                    orientation={isRtl ? "right" : "left"}
-                  />
-                  <Tooltip content={<ChartTooltip />} />
-                  <Bar dataKey="value" fill="var(--primary)" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
+              <>
+                <div className="mb-3 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+                  {can?.listings && (
+                    <LegendChip color="var(--primary)" label={t("nav.listings")} />
+                  )}
+                  {can?.seekers && (
+                    <LegendChip color="var(--gold)" label={t("dashboard.totalSeekers")} />
+                  )}
+                  {can?.brokerageContracts && (
+                    <LegendChip
+                      color="var(--success)"
+                      label={t("dashboard.brokerageContract")}
+                    />
+                  )}
+                </div>
+                <ResponsiveContainer width="100%" height={280}>
+                  <AreaChart data={trendData} margin={{ left: -12, right: 8, top: 8, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="dashboardListingsFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="var(--primary)" stopOpacity={0.35} />
+                        <stop offset="95%" stopColor="var(--primary)" stopOpacity={0} />
+                      </linearGradient>
+                      <linearGradient id="dashboardSeekersFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="var(--gold)" stopOpacity={0.35} />
+                        <stop offset="95%" stopColor="var(--gold)" stopOpacity={0} />
+                      </linearGradient>
+                      <linearGradient id="dashboardContractsFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="var(--success)" stopOpacity={0.3} />
+                        <stop offset="95%" stopColor="var(--success)" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                    <XAxis
+                      dataKey="label"
+                      tickLine={false}
+                      axisLine={false}
+                      tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
+                      minTickGap={16}
+                    />
+                    <YAxis
+                      allowDecimals={false}
+                      tickLine={false}
+                      axisLine={false}
+                      width={36}
+                      tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
+                    />
+                    <Tooltip content={<ChartTooltip />} />
+                    {can?.listings && (
+                      <Area
+                        type="monotone"
+                        dataKey="listings"
+                        name={t("nav.listings")}
+                        stroke="var(--primary)"
+                        strokeWidth={2}
+                        fill="url(#dashboardListingsFill)"
+                      />
+                    )}
+                    {can?.seekers && (
+                      <Area
+                        type="monotone"
+                        dataKey="seekers"
+                        name={t("dashboard.totalSeekers")}
+                        stroke="var(--gold)"
+                        strokeWidth={2}
+                        fill="url(#dashboardSeekersFill)"
+                      />
+                    )}
+                    {can?.brokerageContracts && (
+                      <Area
+                        type="monotone"
+                        dataKey="brokerageContracts"
+                        name={t("dashboard.brokerageContract")}
+                        stroke="var(--success)"
+                        strokeWidth={2}
+                        fill="url(#dashboardContractsFill)"
+                      />
+                    )}
+                  </AreaChart>
+                </ResponsiveContainer>
+              </>
             )}
           </ChartCard>
-        )}
 
-        <ChartCard title={t("dashboard.paymentsBreakdown")}>
-          {payments.isLoading ? (
-            <Skeleton className="h-[240px] w-full" />
-          ) : paymentsBreakdownData.length === 0 ? (
-            <EmptyChart label={t("dashboard.noData")} />
-          ) : (
-            <ResponsiveContainer width="100%" height={isMobile ? 180 : 240}>
-              <PieChart>
-                <Pie
-                  data={paymentsBreakdownData}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  outerRadius={90}
-                >
-                  {paymentsBreakdownData.map((e, i) => (
-                    <Cell key={i} fill={e.color} />
-                  ))}
-                </Pie>
-                <Tooltip content={<ChartTooltip />} />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-              </PieChart>
-            </ResponsiveContainer>
-          )}
-        </ChartCard>
-
-        <ChartCard title={t("dashboard.propertyTypes")}>
-          {properties.isLoading ? (
-            <Skeleton className="h-[240px] w-full" />
-          ) : propertyTypeData.length === 0 ? (
-            <EmptyChart label={t("dashboard.noData")} />
-          ) : (
-            <ResponsiveContainer width="100%" height={isMobile ? 180 : 240}>
-              <BarChart
-                data={propertyTypeData}
-                layout="vertical"
-                margin={{ left: 4, right: 16, top: 4, bottom: 4 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" horizontal={false} />
-                <XAxis
-                  type="number"
-                  stroke="var(--muted-foreground)"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={false}
+          {(can?.listings || can?.seekers || can?.brokerageContracts) && (
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {can?.listings && (
+                <DonutBreakdown
+                  title={t("dashboard.listingsByCategory")}
+                  data={listingCategoryData}
+                  totalLabel={t("dashboard.allTime")}
+                  empty={t("dashboard.noData")}
                 />
-                <YAxis
-                  dataKey="name"
-                  type="category"
-                  stroke="var(--muted-foreground)"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={false}
-                  width={80}
-                  orientation={isRtl ? "right" : "left"}
+              )}
+              {can?.listings && (
+                <DonutBreakdown
+                  title={t("dashboard.listingsByDealType")}
+                  data={listingDealTypeData}
+                  totalLabel={t("dashboard.allTime")}
+                  empty={t("dashboard.noData")}
                 />
-                <Tooltip content={<ChartTooltip />} />
-                <Bar dataKey="value" fill="var(--gold)" radius={[0, 6, 6, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </ChartCard>
-      </div>
-
-      {/* Detail strip: avg rent / sale / portfolio */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <DetailStat
-          icon={<Wallet className="h-5 w-5" />}
-          label={t("dashboard.avgRent")}
-          value={<Money amount={stats.avgRent} />}
-        />
-        <DetailStat
-          icon={<Tag className="h-5 w-5" />}
-          label={t("dashboard.avgSalePrice")}
-          value={<Money amount={stats.avgSalePrice} />}
-        />
-        <DetailStat
-          icon={<TrendingUp className="h-5 w-5" />}
-          label={t("dashboard.portfolioValue")}
-          value={<Money amount={stats.portfolioValue} />}
-          accent
-        />
-      </div>
-
-      {auth.hasRole("Admin") && (
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-card">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <h3 className="font-display text-lg font-semibold">{t("productivity.adminTitle")}</h3>
-              <p className="text-sm text-muted-foreground">{t("productivity.adminSubtitle")}</p>
+              )}
+              {can?.seekers && (
+                <DonutBreakdown
+                  title={t("dashboard.requestsByCategory")}
+                  data={seekerCategoryData}
+                  totalLabel={t("dashboard.allTime")}
+                  empty={t("dashboard.noData")}
+                />
+              )}
+              {can?.seekers && (
+                <DonutBreakdown
+                  title={t("dashboard.requestsByDealType")}
+                  data={seekerDealTypeData}
+                  totalLabel={t("dashboard.allTime")}
+                  empty={t("dashboard.noData")}
+                />
+              )}
+              {can?.brokerageContracts && (
+                <DonutBreakdown
+                  title={t("dashboard.brokerageStatus")}
+                  data={contractStatusData}
+                  totalLabel={t("dashboard.allTime")}
+                  empty={t("dashboard.noData")}
+                />
+              )}
             </div>
-            <Button asChild variant="outline">
-              <Link to="/app/employee-productivity">{t("productivity.analytics")}</Link>
-            </Button>
-          </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <DetailStat
-              icon={<Activity className="h-5 w-5" />}
-              label={t("productivity.totalReports")}
-              value={String(productivitySummary.reports)}
-            />
-            <DetailStat
-              icon={<Users className="h-5 w-5" />}
-              label={t("productivity.byEmployee")}
-              value={String(productivitySummary.employees)}
-            />
-            <DetailStat
-              icon={<CheckCircle2 className="h-5 w-5" />}
-              label={t("productivity.todayReport")}
-              value={String(productivitySummary.todayReports)}
-            />
-            <DetailStat
-              icon={<TrendingUp className="h-5 w-5" />}
-              label={t("productivity.totalActions")}
-              value={String(productivitySummary.total)}
-              accent
-            />
-          </div>
-          <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            <div>
-              <h4 className="mb-3 text-sm font-semibold text-foreground">
-                {t("productivity.recentEntries")}
-              </h4>
-              <div className="space-y-2">
-                {(productivitySummary.recentEntries.length === 0
-                  ? [null]
-                  : productivitySummary.recentEntries
-                ).map((entry, index) => (
-                  <div
-                    key={entry?.id ?? index}
-                    className="flex items-center justify-between rounded-xl border border-border bg-background px-3 py-2 text-sm"
-                  >
-                    {entry ? (
-                      <>
-                        <div className="min-w-0">
-                          <div className="truncate font-medium">{entry.employeeUsername}</div>
-                          <div className="text-xs text-muted-foreground">
-                            {formatDate(entry.workDate)}
+          )}
+
+          {(can?.listings || can?.seekers || can?.brokerageContracts || can?.notifications) && (
+            <div className="grid gap-4 lg:grid-cols-2">
+              {can?.listings && (
+                <ListCard
+                  title={t("dashboard.recentListings")}
+                  to="/app/listings"
+                  items={listingItems}
+                  empty={t("common.empty")}
+                />
+              )}
+              {can?.seekers && (
+                <ListCard
+                  title={t("dashboard.recentRequests")}
+                  to="/app/residential-seekers"
+                  items={seekerItems}
+                  empty={t("common.empty")}
+                />
+              )}
+              {can?.brokerageContracts && (
+                <ListCard
+                  title={t("dashboard.expiryWatch")}
+                  to="/app/listings"
+                  items={contractItems}
+                  empty={t("common.empty")}
+                />
+              )}
+              {can?.notifications && data.notifications && (
+                <ListCard
+                  title={t("dashboard.notificationsTitle")}
+                  to="/app/notifications"
+                  items={notificationItems}
+                  empty={t("common.empty")}
+                />
+              )}
+            </div>
+          )}
+
+          {(data.expenses || data.productivity) && (
+            <div className="grid gap-4 lg:grid-cols-3">
+              {data.expenses && can?.expenses && (
+                <div className="rounded-2xl border border-border bg-card p-5 shadow-card">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <span className="grid h-9 w-9 place-items-center rounded-lg bg-accent text-accent-foreground">
+                        <Wallet className="h-4 w-4" />
+                      </span>
+                      <h3 className="font-display text-base font-semibold">
+                        {t("dashboard.expensesPeriod")}
+                      </h3>
+                    </div>
+                    <Link
+                      to="/app/expenses"
+                      className="text-xs text-muted-foreground hover:text-foreground"
+                    >
+                      →
+                    </Link>
+                  </div>
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <div className="rounded-xl border border-border bg-background p-3">
+                      <div className="text-[11px] text-muted-foreground">
+                        {t("dashboard.expensesPeriod")}
+                      </div>
+                      <div className="mt-1 font-display text-lg font-semibold">
+                        <Money amount={data.expenses.periodTotal} />
+                      </div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {t("dashboard.recordsCount", {
+                          count: formatNumber(data.expenses.periodCount),
+                        })}
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-border bg-background p-3">
+                      <div className="text-[11px] text-muted-foreground">
+                        {t("dashboard.expensesThisMonth")}
+                      </div>
+                      <div className="mt-1 font-display text-lg font-semibold">
+                        <Money amount={data.expenses.thisMonthTotal} />
+                      </div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {t("dashboard.recordsCount", {
+                          count: formatNumber(data.expenses.thisMonthCount),
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                  {data.expenses.byCategory.length > 0 && (
+                    <ul className="mt-4 space-y-3">
+                      {data.expenses.byCategory.map((item) => (
+                        <li key={item.category} className="space-y-1">
+                          <div className="flex items-center justify-between gap-3 text-sm">
+                            <span className="truncate">{item.category}</span>
+                            <span className="shrink-0 tabular-nums text-muted-foreground">
+                              {formatNumber(item.count)} · {formatNumber(item.amount)}
+                            </span>
                           </div>
-                        </div>
-                        <div className="text-xs text-muted-foreground tabular-nums">
-                          {entry.callIntakeCount +
-                            entry.servedClientsCount +
-                            entry.officeVisitorsCount +
-                            entry.whatsappClientsCount +
-                            entry.googleMapsReviewsCount +
-                            entry.brokerageContractsCount +
-                            entry.leaseContractsCount +
-                            entry.propertyPhotographyCount +
-                            entry.hashemPropertyPhotographyCount +
-                            entry.inspectionCount +
-                            entry.contentWritingCount}
-                        </div>
-                      </>
-                    ) : (
-                      <span className="text-muted-foreground">{t("common.empty")}</span>
-                    )}
+                          <div className="h-2 overflow-hidden rounded-full bg-muted">
+                            <div
+                              className="h-full rounded-full bg-gold-gradient"
+                              style={{ width: `${(item.amount / expensesMax) * 100}%` }}
+                            />
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+
+              {data.productivity && can?.productivity && (
+                <div className="rounded-2xl border border-border bg-card p-5 shadow-card lg:col-span-2">
+                  <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="grid h-9 w-9 place-items-center rounded-lg bg-accent text-accent-foreground">
+                        <Activity className="h-4 w-4" />
+                      </span>
+                      <div>
+                        <h3 className="font-display text-base font-semibold">
+                          {t("productivity.adminTitle")}
+                        </h3>
+                        <p className="text-xs text-muted-foreground">
+                          {t("dashboard.productivityHint")}
+                        </p>
+                      </div>
+                    </div>
+                    <Link
+                      to="/app/employee-productivity"
+                      className="text-xs text-muted-foreground hover:text-foreground"
+                    >
+                      →
+                    </Link>
                   </div>
+
+                  <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <DetailMetric
+                      label={t("dashboard.productivityReports")}
+                      value={formatNumber(data.productivity.reports)}
+                    />
+                    <DetailMetric
+                      label={t("dashboard.productivityEmployees")}
+                      value={formatNumber(data.productivity.employees)}
+                    />
+                    <DetailMetric
+                      label={t("dashboard.productivityActions")}
+                      value={formatNumber(data.productivity.totalActions)}
+                      tone="success"
+                    />
+                    <DetailMetric
+                      label={t("dashboard.productivityToday")}
+                      value={formatNumber(data.productivity.todayReports)}
+                    />
+                  </div>
+
+                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        {t("dashboard.productivityByEmployee")}
+                      </h4>
+                      {data.productivity.byEmployee.length === 0 ? (
+                        <p className="py-4 text-sm text-muted-foreground">
+                          {t("common.empty")}
+                        </p>
+                      ) : (
+                        <ul className="space-y-3">
+                          {data.productivity.byEmployee.map((item) => (
+                            <li key={item.username} className="space-y-1">
+                              <div className="flex items-center justify-between gap-3 text-sm">
+                                <span className="truncate font-medium">{item.username}</span>
+                                <span className="shrink-0 tabular-nums text-muted-foreground">
+                                  {formatNumber(item.totalActions)}
+                                </span>
+                              </div>
+                              <div className="h-2 overflow-hidden rounded-full bg-muted">
+                                <div
+                                  className="h-full rounded-full bg-primary"
+                                  style={{
+                                    width: `${(item.totalActions / productivityMax) * 100}%`,
+                                  }}
+                                />
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                    <div>
+                      <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        {t("dashboard.productivityRecent")}
+                      </h4>
+                      {data.productivity.recent.length === 0 ? (
+                        <p className="py-4 text-sm text-muted-foreground">
+                          {t("common.empty")}
+                        </p>
+                      ) : (
+                        <ul className="divide-y divide-border">
+                          {data.productivity.recent.map((item) => (
+                            <li
+                              key={item.id}
+                              className="flex items-center justify-between gap-3 py-2 text-sm"
+                            >
+                              <span className="truncate">
+                                {item.username} · {formatDate(item.workDate)}
+                              </span>
+                              <span className="shrink-0 tabular-nums text-muted-foreground">
+                                {formatNumber(item.totalActions)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {quickActions.length > 0 && (
+            <div className="rounded-2xl border border-border bg-card p-5 shadow-card">
+              <h3 className="mb-3 font-display text-base font-semibold">
+                {t("dashboard.quickActions")}
+              </h3>
+              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                {quickActions.map((action) => (
+                  <QuickAction
+                    key={action.to}
+                    to={action.to}
+                    icon={action.icon}
+                    label={action.label}
+                    badge={action.badge}
+                  />
                 ))}
               </div>
             </div>
-            <div>
-              <h4 className="mb-3 text-sm font-semibold text-foreground">
-                {t("productivity.byEmployee")}
-              </h4>
-              <div className="space-y-2">
-                {(productivitySummary.byEmployee.size === 0
-                  ? [null]
-                  : Array.from(productivitySummary.byEmployee.entries())
-                      .sort((left, right) => right[1] - left[1])
-                      .slice(0, 5)
-                ).map((entry, index) => (
-                  <div
-                    key={entry?.[0] ?? index}
-                    className="flex items-center justify-between rounded-xl border border-border bg-background px-3 py-2 text-sm"
-                  >
-                    {entry ? (
-                      <>
-                        <span className="truncate font-medium">{entry[0]}</span>
-                        <span className="text-xs text-muted-foreground tabular-nums">
-                          {entry[1]}
-                        </span>
-                      </>
-                    ) : (
-                      <span className="text-muted-foreground">{t("common.empty")}</span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {auth.hasRole("Admin") && (
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-card">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <h3 className="font-display text-lg font-semibold">{t("expenses.title")}</h3>
-              <p className="text-sm text-muted-foreground">{t("expenses.totalThisMonth")}</p>
-            </div>
-            <Button asChild variant="outline">
-              <Link to="/app/expenses">{t("expenses.title")}</Link>
-            </Button>
-          </div>
-          <div className="mt-4">
-            <DetailStat
-              icon={<Receipt className="h-5 w-5" />}
-              label={t("expenses.totalThisMonth")}
-              value={<Money amount={(expenses.data ?? []).reduce((sum, e) => sum + Number(e.amount || 0), 0)} />}
-              accent
-            />
-          </div>
-        </div>
-      )}
-
-      {/* Lists row */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        {auth.isStaff && (
-          <ListCard
-            title={t("dashboard.recentLeads")}
-            to="/app/leads"
-            empty={t("common.empty")}
-            loading={leads.isLoading}
-            items={recentLeads.map((l) => ({
-              key: l.id,
-              primary: l.fullName,
-              secondary: `${l.propertyName} · ${t(`intent.${l.intent}`)}`,
-              meta: (
-                <Badge variant="outline" className="text-[10px]">
-                  {t(`leadStatus.${l.status}`)}
-                </Badge>
-              ),
-              tail: formatDate(l.createdAt),
-            }))}
-          />
-        )}
-
-        <ListCard
-          title={t("dashboard.upcomingPayments")}
-          to="/app/payments"
-          empty={t("common.empty")}
-          loading={payments.isLoading}
-          items={upcomingPayments.map((p) => ({
-            key: p.id,
-            primary: <Money amount={p.amount} />,
-            secondary: `#${p.contractId} · ${t("common.dueDate")}: ${formatDate(p.dueDate)}`,
-            meta: (
-              <Badge
-                variant={p.status === "Overdue" ? "destructive" : "outline"}
-                className="text-[10px]"
-              >
-                {t(`paymentStatus.${p.status}`)}
-              </Badge>
-            ),
-            tail: <Clock className="h-3.5 w-3.5 text-muted-foreground" />,
-          }))}
-        />
-
-        <ListCard
-          title={t("dashboard.recentSales")}
-          to="/app/sales"
-          empty={t("common.empty")}
-          loading={sales.isLoading}
-          items={recentSales.map((s) => ({
-            key: s.id,
-            primary: <Money amount={s.salePrice} />,
-            secondary: `#${s.deedNumber}`,
-            meta: <CheckCircle2 className="h-3.5 w-3.5 text-success" />,
-            tail: formatDate(s.soldAt),
-          }))}
-        />
-      </div>
-
-      {/* Top owners + Quick actions */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        {auth.isStaff && (
-          <div className="rounded-2xl border border-border bg-card p-5 shadow-card lg:col-span-2">
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="font-display text-lg font-semibold">{t("dashboard.topOwners")}</h3>
-              <Link
-                to="/app/owners"
-                className="text-xs text-muted-foreground hover:text-foreground"
-              >
-                {t("dashboard.viewAll")} →
-              </Link>
-            </div>
-            {owners.isLoading || properties.isLoading ? (
-              <Skeleton className="h-32 w-full" />
-            ) : topOwners.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t("common.empty")}</p>
-            ) : (
-              <ul className="space-y-3">
-                {topOwners.map(({ id, count, owner }) => {
-                  const max = topOwners[0].count || 1;
-                  const pct = (count / max) * 100;
-                  return (
-                    <li key={id} className="space-y-1">
-                      <div className="flex items-center justify-between text-sm">
-                        <span className="font-medium">{owner?.fullName ?? `Owner #${id}`}</span>
-                        <span className="text-muted-foreground tabular-nums">{count}</span>
-                      </div>
-                      <div className="h-2 overflow-hidden rounded-full bg-muted">
-                        <div
-                          className="h-full rounded-full bg-gold-gradient"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-        )}
-
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-card">
-          <h3 className="mb-4 font-display text-lg font-semibold">{t("dashboard.quickActions")}</h3>
-          <div className="space-y-2">
-            {auth.isStaff && (
-              <QuickAction
-                to="/app/owners"
-                icon={<Plus className="h-4 w-4" />}
-                label={t("dashboard.addOwner")}
-              />
-            )}
-            <QuickAction
-              to="/app/properties"
-              icon={<Building2 className="h-4 w-4" />}
-              label={t("dashboard.addProperty")}
-            />
-            {auth.hasRole("Admin") && (
-              <QuickAction
-                to="/app/employee-productivity"
-                icon={<Activity className="h-4 w-4" />}
-                label={t("productivity.pageTitle")}
-              />
-            )}
-            {auth.isStaff && (
-              <QuickAction
-                to="/app/leads"
-                icon={<Inbox className="h-4 w-4" />}
-                label={t("dashboard.reviewLeads")}
-                badge={stats.openLeads > 0 ? String(stats.openLeads) : undefined}
-              />
-            )}
-            <QuickAction
-              to="/app/payments"
-              icon={<CreditCard className="h-4 w-4" />}
-              label={t("dashboard.collectPayment")}
-              badge={stats.overdue > 0 ? String(stats.overdue) : undefined}
-              destructive={stats.overdue > 0}
-            />
-          </div>
-        </div>
-      </div>
+          )}
+        </>
+      ) : null}
     </div>
   );
 }
 
-// ============== Sub-components ==============
-
 function KpiCard({
   label,
   value,
-  delta,
   subtitle,
   icon,
   accent,
   tone,
-  loading,
-  help,
 }: {
   label: string;
-  value: React.ReactNode;
-  delta?: number;
+  value: ReactNode;
   subtitle?: string;
-  icon: React.ReactNode;
+  icon: ReactNode;
   accent?: "gold";
   tone?: "success" | "info" | "destructive";
-  loading?: boolean;
-  help?: string;
 }) {
-  const positive = (delta ?? 0) >= 0;
   return (
     <div
-      className={`relative overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-card ${accent === "gold" ? "ring-1 ring-gold/30" : ""}`}
-      title={help}
+      className={`rounded-2xl border border-border bg-card p-5 shadow-card ${accent === "gold" ? "ring-1 ring-gold/30" : ""}`}
     >
       <div className="flex items-start justify-between">
         <span
@@ -1101,27 +872,9 @@ function KpiCard({
         >
           {icon}
         </span>
-        {delta !== undefined && (
-          <span
-            className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-medium ${
-              positive ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"
-            }`}
-          >
-            {positive ? (
-              <ArrowUpRight className="h-3 w-3" />
-            ) : (
-              <ArrowDownRight className="h-3 w-3" />
-            )}
-            {Math.abs(delta).toFixed(1)}%
-          </span>
-        )}
       </div>
       <div className="mt-4">
-        {loading ? (
-          <Skeleton className="h-8 w-32" />
-        ) : (
-          <div className="font-display text-2xl font-semibold tracking-tight">{value}</div>
-        )}
+        <div className="font-display text-2xl font-semibold tracking-tight">{value}</div>
         <div className="mt-1 text-xs text-muted-foreground">{label}</div>
         {subtitle && <div className="mt-0.5 text-[11px] text-muted-foreground/80">{subtitle}</div>}
       </div>
@@ -1129,80 +882,50 @@ function KpiCard({
   );
 }
 
-function MiniStat({
+function StatPanel({
+  title,
   icon,
-  label,
-  value,
-  subtitle,
-  to,
-  loading,
-  tone,
+  children,
 }: {
-  icon: React.ReactNode;
-  label: string;
-  value: number | string;
-  subtitle?: string;
-  to: string;
-  loading?: boolean;
-  tone?: "destructive";
+  title: string;
+  icon: ReactNode;
+  children: ReactNode;
 }) {
   return (
-    <Link
-      to={to}
-      className="group flex items-center gap-3 rounded-xl border border-border bg-card p-4 shadow-card transition hover:shadow-elegant"
-    >
-      <span
-        className={`grid h-9 w-9 place-items-center rounded-lg ${
-          tone === "destructive"
-            ? "bg-destructive/10 text-destructive"
-            : "bg-muted text-foreground/70"
-        }`}
-      >
-        {icon}
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="text-[11px] uppercase tracking-wide text-muted-foreground">{label}</div>
-        {loading ? (
-          <Skeleton className="mt-1 h-5 w-12" />
-        ) : (
-          <div className="font-semibold tabular-nums">{value}</div>
-        )}
-        {subtitle && <div className="text-[11px] text-muted-foreground">{subtitle}</div>}
+    <div className="rounded-2xl border border-border bg-card p-5 shadow-card">
+      <div className="flex items-center gap-2">
+        <span className="grid h-9 w-9 place-items-center rounded-lg bg-accent text-accent-foreground">
+          {icon}
+        </span>
+        <h3 className="font-display text-base font-semibold">{title}</h3>
       </div>
-      <ArrowRight className="h-4 w-4 text-muted-foreground opacity-0 transition group-hover:translate-x-0.5 group-hover:opacity-100 rtl:rotate-180" />
-    </Link>
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">{children}</div>
+    </div>
   );
 }
 
-function DetailStat({
-  icon,
+function DetailMetric({
   label,
   value,
-  accent,
+  tone,
 }: {
-  icon: React.ReactNode;
   label: string;
-  value: React.ReactNode;
-  accent?: boolean;
+  value: ReactNode;
+  tone?: "success" | "warning" | "destructive";
 }) {
+  const toneClass =
+    tone === "success"
+      ? "text-success"
+      : tone === "warning"
+        ? "text-warning-foreground"
+        : tone === "destructive"
+          ? "text-destructive"
+          : "text-foreground";
   return (
-    <div
-      className={`rounded-2xl border border-border p-5 shadow-card ${
-        accent ? "bg-gradient-to-br from-card to-accent/40 ring-1 ring-gold/20" : "bg-card"
-      }`}
-    >
-      <div className="flex items-center gap-3">
-        <span
-          className={`grid h-9 w-9 place-items-center rounded-lg ${
-            accent ? "bg-gold-gradient text-gold-foreground" : "bg-accent text-accent-foreground"
-          }`}
-        >
-          {icon}
-        </span>
-        <div>
-          <div className="text-xs text-muted-foreground">{label}</div>
-          <div className="font-display text-xl font-semibold tracking-tight">{value}</div>
-        </div>
+    <div className="rounded-xl border border-border bg-background p-3">
+      <div className="text-[11px] text-muted-foreground">{label}</div>
+      <div className={`mt-1 font-display text-lg font-semibold tabular-nums ${toneClass}`}>
+        {value}
       </div>
     </div>
   );
@@ -1210,18 +933,32 @@ function DetailStat({
 
 function ChartCard({
   title,
+  hint,
   children,
   className,
 }: {
   title: string;
-  children: React.ReactNode;
+  hint?: string;
+  children: ReactNode;
   className?: string;
 }) {
   return (
     <div className={`rounded-2xl border border-border bg-card p-5 shadow-card ${className ?? ""}`}>
-      <h3 className="mb-3 font-display text-base font-semibold">{title}</h3>
+      <div className="mb-3">
+        <h3 className="font-display text-base font-semibold">{title}</h3>
+        {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
+      </div>
       {children}
     </div>
+  );
+}
+
+function LegendChip({ color, label }: { color: string; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span className="h-2.5 w-2.5 rounded-full" style={{ background: color }} />
+      {label}
+    </span>
   );
 }
 
@@ -1231,12 +968,91 @@ function EmptyChart({ label }: { label: string }) {
   );
 }
 
+interface SliceItem {
+  name: string;
+  value: number;
+  color: string;
+}
+
+function DonutBreakdown({
+  title,
+  data,
+  totalLabel,
+  empty,
+}: {
+  title: string;
+  data: SliceItem[];
+  totalLabel: string;
+  empty: string;
+}) {
+  const total = data.reduce((sum, item) => sum + item.value, 0);
+  const slices = data.filter((item) => item.value > 0);
+
+  return (
+    <ChartCard title={title}>
+      {total === 0 || slices.length === 0 ? (
+        <div className="grid h-[220px] place-items-center text-sm text-muted-foreground">
+          {empty}
+        </div>
+      ) : (
+        <div className="flex flex-col items-center gap-4 sm:flex-row">
+          <div className="relative h-[180px] w-[180px] shrink-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={slices}
+                  dataKey="value"
+                  nameKey="name"
+                  innerRadius={52}
+                  outerRadius={80}
+                  paddingAngle={2}
+                  stroke="none"
+                >
+                  {slices.map((item, index) => (
+                    <Cell key={`${item.name}-${index}`} fill={item.color} />
+                  ))}
+                </Pie>
+                <Tooltip content={<ChartTooltip />} />
+              </PieChart>
+            </ResponsiveContainer>
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+              <span className="font-display text-xl font-semibold tabular-nums">
+                {formatNumber(total)}
+              </span>
+              <span className="text-[10px] text-muted-foreground">{totalLabel}</span>
+            </div>
+          </div>
+          <ul className="w-full min-w-0 flex-1 space-y-2">
+            {data.map((item, index) => (
+              <li
+                key={`${item.name}-${index}`}
+                className="flex items-center justify-between gap-3 text-sm"
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ background: item.color }}
+                  />
+                  <span className="truncate">{item.name}</span>
+                </span>
+                <span className="shrink-0 tabular-nums text-muted-foreground">
+                  {formatNumber(item.value)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </ChartCard>
+  );
+}
+
 interface ListItem {
   key: string | number;
-  primary: React.ReactNode;
-  secondary?: React.ReactNode;
-  meta?: React.ReactNode;
-  tail?: React.ReactNode;
+  primary: ReactNode;
+  secondary?: ReactNode;
+  meta?: ReactNode;
+  tail?: ReactNode;
 }
 
 function ListCard({
@@ -1244,13 +1060,11 @@ function ListCard({
   to,
   items,
   empty,
-  loading,
 }: {
   title: string;
   to: string;
   items: ListItem[];
   empty: string;
-  loading?: boolean;
 }) {
   return (
     <div className="rounded-2xl border border-border bg-card p-5 shadow-card">
@@ -1260,27 +1074,21 @@ function ListCard({
           →
         </Link>
       </div>
-      {loading ? (
-        <div className="space-y-2">
-          {[0, 1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-12 w-full" />
-          ))}
-        </div>
-      ) : items.length === 0 ? (
+      {items.length === 0 ? (
         <p className="py-6 text-center text-sm text-muted-foreground">{empty}</p>
       ) : (
         <ul className="divide-y divide-border">
-          {items.map((it) => (
-            <li key={it.key} className="flex items-center gap-3 py-2.5">
+          {items.map((item) => (
+            <li key={item.key} className="flex items-center gap-3 py-2.5">
               <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-medium">{it.primary}</div>
-                {it.secondary && (
-                  <div className="truncate text-xs text-muted-foreground">{it.secondary}</div>
+                <div className="truncate text-sm font-medium">{item.primary}</div>
+                {item.secondary && (
+                  <div className="truncate text-xs text-muted-foreground">{item.secondary}</div>
                 )}
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1 text-[11px] text-muted-foreground">
-                {it.meta}
-                {it.tail && <span>{it.tail}</span>}
+                {item.meta}
+                {item.tail}
               </div>
             </li>
           ))}
@@ -1295,23 +1103,21 @@ function QuickAction({
   icon,
   label,
   badge,
-  destructive,
 }: {
   to: string;
-  icon: React.ReactNode;
+  icon: ReactNode;
   label: string;
   badge?: string;
-  destructive?: boolean;
 }) {
   return (
     <Button asChild variant="outline" className="w-full justify-between">
       <Link to={to}>
         <span className="flex items-center gap-2">
-          <span className={destructive ? "text-destructive" : ""}>{icon}</span>
+          {icon}
           {label}
         </span>
         {badge && (
-          <Badge variant={destructive ? "destructive" : "secondary"} className="text-[10px]">
+          <Badge variant="secondary" className="text-[10px]">
             {badge}
           </Badge>
         )}
@@ -1339,19 +1145,19 @@ function ChartTooltip({
     <div className="rounded-lg border border-border bg-popover p-2.5 text-xs shadow-elegant">
       {label && <div className="mb-1 font-medium">{label}</div>}
       <div className="space-y-0.5">
-        {payload.map((p, i) => (
-          <div key={i} className="flex items-center gap-2">
+        {payload.map((item, index) => (
+          <div key={index} className="flex items-center gap-2">
             <span
               className="h-2 w-2 rounded-full"
               style={{
                 background:
-                  (p.color as string) ||
-                  String(((p.payload as Record<string, unknown>) || {})["color"] ?? ""),
+                  item.color ||
+                  String(((item.payload as Record<string, unknown>) || {})["color"] ?? ""),
               }}
             />
-            <span className="text-muted-foreground">{p.name}:</span>
+            <span className="text-muted-foreground">{item.name}:</span>
             <span className="font-medium tabular-nums">
-              {typeof p.value === "number" && p.value >= 1000 ? formatNumber(p.value) : p.value}
+              {typeof item.value === "number" ? formatNumber(item.value) : item.value}
             </span>
           </div>
         ))}
