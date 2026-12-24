@@ -636,6 +636,7 @@ export interface ResidentialSeeker {
   mobile?: string | null;
   mobile2?: string | null;
   fullName?: string | null;
+  nationalId?: string | null;
   nationality?: string | null;
   profession?: string | null;
   familyCount?: string | null;

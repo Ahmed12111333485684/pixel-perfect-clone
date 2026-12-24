@@ -184,6 +184,7 @@ const RESIDENTIAL_FIELDS = [
   "listingType",
   "propertyType",
   "fullName",
+  "nationalId",
   "mobile",
   "mobile2",
   "nationality",
@@ -616,6 +617,11 @@ function ResidentialSeekersPage() {
       sortable: true,
     },
     {
+      key: "nationalId",
+      header: t("common.nationalId"),
+      cell: (r) => r.nationalId || t("common.notProvided"),
+    },
+    {
       key: "mobile",
       header: t("common.phone"),
       cell: (r) => r.mobile || t("common.notProvided"),
@@ -686,6 +692,7 @@ function ResidentialSeekersPage() {
     { header: t("residentialSeekers.inspectionDate"), value: (r) => r.inspectionDate, width: 14 },
     { header: t("residentialSeekers.status"), value: (r) => (r.status ? statusLabel(r.status) : ""), width: 12 },
     { header: t("residentialSeekers.fullName"), value: (r) => r.fullName, width: 24 },
+    { header: t("common.nationalId"), value: (r) => r.nationalId, width: 18, text: true },
     { header: t("common.phone"), value: (r) => r.mobile, width: 18, text: true },
     { header: t("residentialSeekers.mobile2"), value: (r) => r.mobile2, width: 18, text: true },
     { header: t("residentialSeekers.nationality"), value: (r) => r.nationality, width: 14 },
@@ -1601,6 +1608,14 @@ function ResidentialSeekerDialog({
             defaultValue={seeker?.fullName}
             readOnly={readOnly}
           />
+          <TextField
+            id="nationalId"
+            label={t("common.nationalId")}
+            defaultValue={seeker?.nationalId}
+            readOnly={readOnly}
+            inputMode="numeric"
+            digitsOnly
+          />
           <PhoneField
             id="mobile"
             label={t("common.mobileNumber")}
@@ -1968,6 +1983,8 @@ function TextField({
   readOnly,
   type = "text",
   min,
+  inputMode,
+  digitsOnly,
 }: {
   id: string;
   label: string;
@@ -1975,6 +1992,8 @@ function TextField({
   readOnly: boolean;
   type?: "text" | "number";
   min?: number;
+  inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
+  digitsOnly?: boolean;
 }) {
   return (
     <div className="space-y-2">
@@ -1986,6 +2005,16 @@ function TextField({
         name={id}
         type={type}
         min={min}
+        inputMode={inputMode}
+        onInput={
+          digitsOnly
+            ? (e) => {
+                const target = e.currentTarget;
+                const sanitized = toAsciiDigits(target.value).replace(/[^0-9]/g, "");
+                if (target.value !== sanitized) target.value = sanitized;
+              }
+            : undefined
+        }
         defaultValue={defaultValue ?? ""}
         readOnly={readOnly}
         disabled={readOnly}
