@@ -50,7 +50,15 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { Building2, MapPin, Plus, Sparkles, LayoutGrid, List, Shuffle, Download, Loader2 } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Building2, Copy, MapPin, Plus, Sparkles, LayoutGrid, List, Shuffle, Download, Loader2 } from "lucide-react";
 import { RiyalIcon } from "@/components/icons/RiyalIcon";
 import { toast } from "sonner";
 import { ComboboxField } from "@/components/form/ComboboxField";
@@ -67,6 +75,7 @@ import {
   parseAmount,
 } from "@/lib/search";
 import { toAsciiDigits } from "@/lib/digits";
+import { buildSeekerCopyText } from "@/lib/seekerCopy";
 
 export const Route = createFileRoute("/app/residential-seekers")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -350,6 +359,7 @@ function ResidentialSeekersPage() {
   const [createDocumentDraft, setCreateDocumentDraft] = useState<File[]>([]);
   const [selected, setSelected] = useState<ResidentialSeeker | null>(null);
   const [deleting, setDeleting] = useState<ResidentialSeeker | null>(null);
+  const [copiedSeekerText, setCopiedSeekerText] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [deletingRecord, setDeletingRecord] = useState(false);
   const [partnerDialogOpen, setPartnerDialogOpen] = useState(false);
@@ -906,6 +916,17 @@ function ResidentialSeekersPage() {
     }
   };
 
+  const handleCopySeeker = async (seeker: ResidentialSeeker) => {
+    const text = buildSeekerCopyText(seeker);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedSeekerText(text);
+      toast.success(t("residentialSeekers.copySuccess"));
+    } catch {
+      toast.error(t("residentialSeekers.copyFailed"));
+    }
+  };
+
   const totalPages = Math.max(1, Math.ceil(filteredSeekers.length / pageSize));
 
   const visibleSeekers = useMemo(() => {
@@ -1170,6 +1191,7 @@ function ResidentialSeekersPage() {
           loading={seekers.isLoading}
           error={seekers.error}
           rowKey={(r) => r.id}
+          onCopy={(row) => void handleCopySeeker(row)}
           onEdit={canManage ? (row) => setSelected(row) : undefined}
           onDelete={canManage ? (row) => setDeleting(row) : undefined}
           onRowClick={auth.isPartner ? undefined : (row) => setSelected(row)}
@@ -1267,32 +1289,48 @@ function ResidentialSeekersPage() {
                     {t("residentialSeekers.requestDate")}:{" "}
                     {r.requestDate || t("common.notProvided")}
                   </div>
-                  {canManage && (
-                    <div className="flex gap-1">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 px-2"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelected(r);
-                        }}
-                      >
-                        {t("common.edit")}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 px-2 text-destructive hover:text-destructive/90 hover:bg-destructive/10"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setDeleting(r);
-                        }}
-                      >
-                        {t("common.delete")}
-                      </Button>
-                    </div>
-                  )}
+                  <div className="flex gap-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2"
+                      title={t("common.copy")}
+                      aria-label={t("common.copy")}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleCopySeeker(r);
+                      }}
+                    >
+                      <Copy className="me-1 h-3.5 w-3.5" />
+                      {t("common.copy")}
+                    </Button>
+                    {canManage && (
+                      <>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-2"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelected(r);
+                          }}
+                        >
+                          {t("common.edit")}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-2 text-destructive hover:text-destructive/90 hover:bg-destructive/10"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDeleting(r);
+                          }}
+                        >
+                          {t("common.delete")}
+                        </Button>
+                      </>
+                    )}
+                  </div>
                 </div>
                 <div>
                   {t("residentialSeekers.reviewDate")}: {r.reviewDate || t("common.notProvided")}
@@ -1396,6 +1434,7 @@ function ResidentialSeekersPage() {
             }
         }
         onAddPartner={() => setPartnerDialogOpen(true)}
+        onCopy={(seeker) => void handleCopySeeker(seeker)}
         isAdmin={isAdmin}
       />
 
@@ -1419,6 +1458,32 @@ function ResidentialSeekersPage() {
         loading={deletingRecord}
         onConfirm={handleDelete}
       />
+
+      <Dialog
+        open={copiedSeekerText !== null}
+        onOpenChange={(open) => {
+          if (!open) setCopiedSeekerText(null);
+        }}
+      >
+        <DialogContent dir={i18n.dir() === "rtl" ? "rtl" : "ltr"} className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="font-display">
+              {t("residentialSeekers.copyDialogTitle")}
+            </DialogTitle>
+            <DialogDescription>
+              {t("residentialSeekers.copyDialogDescription")}
+            </DialogDescription>
+          </DialogHeader>
+          <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-muted/40 p-3 text-start font-sans text-sm leading-7 text-foreground">
+            {copiedSeekerText}
+          </pre>
+          <DialogFooter>
+            <Button type="button" onClick={() => setCopiedSeekerText(null)}>
+              {t("common.close")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -1438,6 +1503,7 @@ function ResidentialSeekerDialog({
   submitLabel,
   onSubmit,
   onAddPartner,
+  onCopy,
   onDocumentsDraftChange,
   isAdmin,
 }: {
@@ -1455,6 +1521,7 @@ function ResidentialSeekerDialog({
   submitLabel: string;
   onSubmit: (e: React.FormEvent<HTMLFormElement>) => void | Promise<void>;
   onAddPartner?: () => void;
+  onCopy?: (seeker: ResidentialSeeker) => void;
   onDocumentsDraftChange?: (files: File[]) => void;
   isAdmin: boolean;
 }) {
@@ -1495,6 +1562,21 @@ function ResidentialSeekerDialog({
       title={title}
       submitLabel={submitLabel}
       submitting={submitting}
+      headerActions={
+        seeker && onCopy ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            title={t("common.copy")}
+            aria-label={t("common.copy")}
+            onClick={() => onCopy(seeker)}
+          >
+            <Copy className="me-1 h-3.5 w-3.5" />
+            {t("common.copy")}
+          </Button>
+        ) : undefined
+      }
       size="lg"
       onSubmit={onSubmit}
     >

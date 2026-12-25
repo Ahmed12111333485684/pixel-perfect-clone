@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Pencil, Trash2, ArrowUpDown, ArrowDown, ArrowUp } from "lucide-react";
+import { Copy, Pencil, Trash2, ArrowUpDown, ArrowDown, ArrowUp } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { EmptyState, LoadingBlock, ErrorBlock } from "./PageHeader";
@@ -27,6 +27,7 @@ interface DataTableProps<T> {
   loading?: boolean;
   error?: unknown;
   rowKey: (row: T) => string | number;
+  onCopy?: (row: T) => void;
   onEdit?: (row: T) => void;
   onDelete?: (row: T) => void;
   onRowClick?: (row: T) => void;
@@ -42,6 +43,7 @@ export function DataTable<T>({
   loading,
   error,
   rowKey,
+  onCopy,
   onEdit,
   onDelete,
   onRowClick,
@@ -57,7 +59,7 @@ export function DataTable<T>({
   if (error) return <ErrorBlock error={error} message={(error as Error)?.message} />;
   if (!rows || rows.length === 0) return <EmptyState />;
 
-  const showActions = !!onEdit || !!onDelete;
+  const showActions = !!onCopy || !!onEdit || !!onDelete;
 
   if (isMobile) {
     return (
@@ -80,6 +82,12 @@ export function DataTable<T>({
             </div>
             {showActions && (
               <div className="mt-3 flex justify-end gap-1 border-t border-border pt-3" onClick={(e) => e.stopPropagation()}>
+                {onCopy && (
+                  <Button variant="outline" size="sm" onClick={() => onCopy(row)}>
+                    <Copy className="me-1 h-3.5 w-3.5" />
+                    {t("common.copy")}
+                  </Button>
+                )}
                 {onEdit && (
                   <Button variant="outline" size="sm" onClick={() => onEdit(row)}>
                     <Pencil className="me-1 h-3.5 w-3.5" />
@@ -131,7 +139,7 @@ export function DataTable<T>({
               </TableHead>
             ))}
             {showActions && (
-              <TableHead className="w-24 text-end">{t("common.actions")}</TableHead>
+              <TableHead className="w-32 text-end">{t("common.actions")}</TableHead>
             )}
           </TableRow>
         </TableHeader>
@@ -150,6 +158,17 @@ export function DataTable<T>({
               {showActions && (
                 <TableCell className="text-end" onClick={(e) => e.stopPropagation()}>
                   <div className="flex justify-end gap-1">
+                    {onCopy && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        title={t("common.copy")}
+                        aria-label={t("common.copy")}
+                        onClick={() => onCopy(row)}
+                      >
+                        <Copy className="h-4 w-4" />
+                      </Button>
+                    )}
                     {onEdit && (
                       <Button variant="ghost" size="icon" onClick={() => onEdit(row)}>
                         <Pencil className="h-4 w-4" />

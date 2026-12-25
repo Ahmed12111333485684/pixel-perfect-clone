@@ -66,6 +66,7 @@ interface FormDialogProps {
   onSubmit: (e: React.FormEvent<HTMLFormElement>) => void | Promise<void>;
   submitting?: boolean;
   submitLabel?: string;
+  headerActions?: React.ReactNode;
   children: React.ReactNode;
   size?: "default" | "lg";
   readOnly?: boolean;
@@ -79,6 +80,7 @@ export function FormDialog({
   onSubmit,
   submitting,
   submitLabel,
+  headerActions,
   children,
   size = "default",
   readOnly,
@@ -123,6 +125,9 @@ export function FormDialog({
           }}
           className="space-y-4"
         >
+          {headerActions && (
+            <div className="absolute right-12 top-5 z-10">{headerActions}</div>
+          )}
           <DialogHeader>
             <DialogTitle className="font-display">{title}</DialogTitle>
             {description && <DialogDescription>{description}</DialogDescription>}
