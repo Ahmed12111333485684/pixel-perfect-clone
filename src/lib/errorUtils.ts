@@ -138,6 +138,7 @@ export function getFriendlyErrorMessage(err: unknown, t?: TranslateFn): string {
         case "ERR_DUPLICATE_KEY":
           if (err.message) {
             if (err.message.includes("Username")) return "اسم المستخدم مستخدم بالفعل.";
+            if (err.message.includes("FullName") || err.message.includes("Partner name")) return "اسم الشريك مسجل بالفعل.";
             if (err.message.includes("National ID") || err.message.includes("NationalId")) return "رقم الهوية الوطنية مسجل بالفعل.";
             if (err.message.includes("Phone") || err.message.includes("Mobile")) return "رقم الهاتف/الجوال مسجل بالفعل.";
             if (err.message.includes("Email")) return "البريد الإلكتروني مسجل بالفعل.";
