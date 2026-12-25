@@ -363,6 +363,7 @@ function ResidentialSeekersPage() {
   const [submitting, setSubmitting] = useState(false);
   const [deletingRecord, setDeletingRecord] = useState(false);
   const [partnerDialogOpen, setPartnerDialogOpen] = useState(false);
+  const [partnerToSelect, setPartnerToSelect] = useState<string | null>(null);
 
   const createPartnerMut = useMutation({
     mutationFn: async (vals: {
@@ -393,11 +394,13 @@ function ResidentialSeekersPage() {
       if (vals.photo) formData.append("photo", vals.photo);
       await createPartner(formData);
     },
-    onSuccess: () => {
+    onSuccess: (_data, vals) => {
       qc.invalidateQueries({ queryKey: ["partners"] });
       qc.invalidateQueries({ queryKey: ["partners", "lookup"] });
       toast.success(t("common.success"));
       setPartnerDialogOpen(false);
+      const createdName = vals.fullName.trim();
+      if (createdName) setPartnerToSelect(createdName);
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -1405,6 +1408,8 @@ function ResidentialSeekersPage() {
         submitLabel={t("common.create")}
         onSubmit={handleCreate}
         onAddPartner={() => setPartnerDialogOpen(true)}
+        partnerToSelect={partnerToSelect}
+        onPartnerSelected={() => setPartnerToSelect(null)}
         onDocumentsDraftChange={setCreateDocumentDraft}
         isAdmin={isAdmin}
       />
@@ -1434,6 +1439,8 @@ function ResidentialSeekersPage() {
             }
         }
         onAddPartner={() => setPartnerDialogOpen(true)}
+        partnerToSelect={partnerToSelect}
+        onPartnerSelected={() => setPartnerToSelect(null)}
         onCopy={(seeker) => void handleCopySeeker(seeker)}
         isAdmin={isAdmin}
       />
@@ -1503,6 +1510,8 @@ function ResidentialSeekerDialog({
   submitLabel,
   onSubmit,
   onAddPartner,
+  partnerToSelect = null,
+  onPartnerSelected,
   onCopy,
   onDocumentsDraftChange,
   isAdmin,
@@ -1521,11 +1530,25 @@ function ResidentialSeekerDialog({
   submitLabel: string;
   onSubmit: (e: React.FormEvent<HTMLFormElement>) => void | Promise<void>;
   onAddPartner?: () => void;
+  partnerToSelect?: string | null;
+  onPartnerSelected?: () => void;
   onCopy?: (seeker: ResidentialSeeker) => void;
   onDocumentsDraftChange?: (files: File[]) => void;
   isAdmin: boolean;
 }) {
   const { t } = useTranslation();
+  const [sourceChannelValue, setSourceChannelValue] = useState<string[]>(
+    () => toSourceChannelArray(seeker?.sourceChannel) ?? [],
+  );
+
+  useEffect(() => {
+    if (!open || !partnerToSelect) return;
+    setSourceChannelValue((prev) =>
+      prev.includes(partnerToSelect) ? prev : [...prev, partnerToSelect],
+    );
+    onPartnerSelected?.();
+  }, [open, partnerToSelect, onPartnerSelected]);
+
   const [listingType, setListingType] = useState(seeker?.listingType ?? "Rental");
   const [requestCategory, setRequestCategory] = useState(seeker?.requestCategory ?? "سكني");
   const [propertyType, setPropertyType] = useState(seeker?.propertyType ?? "");
@@ -1660,19 +1683,19 @@ function ResidentialSeekerDialog({
                 <div className="flex-1">
                   <SourceChannelField
                     label={t("residentialSeekers.sourceChannel")}
-                    defaultValue={toSourceChannelArray(seeker?.sourceChannel)}
+                    value={sourceChannelValue}
+                    onValueChange={setSourceChannelValue}
                   />
                 </div>
                 {isAdmin && (
                   <Button
                     type="button"
                     variant="outline"
-                    size="icon"
-                    className="shrink-0"
+                    className="h-10 shrink-0 gap-1"
                     onClick={onAddPartner}
-                    title={t("common.add")}
                   >
                     <Plus className="h-4 w-4" />
+                    {t("common.add")}
                   </Button>
                 )}
               </div>
@@ -2255,11 +2278,13 @@ function SelectField({
 }
 
 function SourceChannelField({
-  defaultValue,
+  value,
   label,
+  onValueChange,
 }: {
-  defaultValue?: string[] | null;
+  value: string[];
   label: string;
+  onValueChange: (value: string[]) => void;
 }) {
   const { data } = useQuery({ queryKey: ["partners", "lookup"], queryFn: fetchPartnersLookup });
   const partners = data ?? [];
@@ -2272,7 +2297,8 @@ function SourceChannelField({
     <MultiComboboxField
       id="sourceChannel"
       label={label}
-      defaultValue={defaultValue ?? null}
+      value={value}
+      onValueChange={onValueChange}
       options={partnerOptions.map((partner) => ({ value: partner.fullName, label: partner.fullName }))}
     />
   );

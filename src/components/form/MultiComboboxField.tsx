@@ -30,6 +30,7 @@ type Props = {
     id: string;
     label: string;
     options: Option[];
+    value?: string[];
     defaultValue?: string | string[] | null;
     readOnly?: boolean;
     disabled?: boolean;
@@ -50,30 +51,33 @@ export function MultiComboboxField({
     id,
     label,
     options,
+    value: controlledValue,
     defaultValue,
     readOnly = false,
     disabled = false,
     onValueChange,
 }: Props) {
     const [open, setOpen] = React.useState(false);
-    const [value, setValue] = React.useState<string[]>(() => parseDefault(defaultValue));
+    const [internalValue, setInternalValue] = React.useState<string[]>(() => parseDefault(defaultValue));
+    const value = controlledValue ?? internalValue;
+
+    const commit = (next: string[]) => {
+        if (controlledValue === undefined) {
+            setInternalValue(next);
+        }
+        onValueChange?.(next);
+    };
 
     const toggle = (optionValue: string) => {
-        setValue((prev) => {
-            const next = prev.includes(optionValue)
-                ? prev.filter((v) => v !== optionValue)
-                : [...prev, optionValue];
-            onValueChange?.(next);
-            return next;
-        });
+        commit(
+            value.includes(optionValue)
+                ? value.filter((v) => v !== optionValue)
+                : [...value, optionValue]
+        );
     };
 
     const remove = (optionValue: string) => {
-        setValue((prev) => {
-            const next = prev.filter((v) => v !== optionValue);
-            onValueChange?.(next);
-            return next;
-        });
+        commit(value.filter((v) => v !== optionValue));
     };
 
     return (
