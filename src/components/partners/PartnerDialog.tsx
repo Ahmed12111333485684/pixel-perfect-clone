@@ -4,6 +4,7 @@ import { FormDialog } from "@/components/FormDialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FileManager, type PhotoDraft } from "@/components/FileManager";
+import { PhoneField } from "@/components/form/PhoneField";
 import { type Partner } from "@/lib/api";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 
@@ -118,7 +119,7 @@ export function PartnerDialog({
           defaultValue={partner?.companyName ?? ""}
         />
       )}
-      <FormField id="phone" label={t("common.phone")} defaultValue={partner?.phone ?? ""} />
+      <PhoneField id="phone" label={t("common.phone")} defaultValue={partner?.phone ?? ""} readOnly={false} />
       <FormField id="email" label={t("common.email")} type="email" defaultValue={partner?.email ?? ""} />
       <FormField id="nationalId" label={t("common.nationalId")} defaultValue={partner?.nationalId ?? ""} />
       <FormField id="falLicenseNumber" label={t("common.falLicenseNumber")} defaultValue={partner?.falLicenseNumber ?? ""} />

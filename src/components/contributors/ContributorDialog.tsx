@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { FormDialog } from "@/components/FormDialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PhoneField } from "@/components/form/PhoneField";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   Select,
@@ -108,16 +109,7 @@ export function ContributorDialog({
         <Input id="contributor-name" name="name" defaultValue={contributor?.name ?? ""} required />
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="contributor-phone">{t("contributors.phone")}</Label>
-        <Input
-          id="contributor-phone"
-          name="phone"
-          type="tel"
-          defaultValue={contributor?.phone ?? ""}
-          required
-        />
-      </div>
+      <PhoneField id="contributor-phone" label={t("contributors.phone")} defaultValue={contributor?.phone ?? ""} readOnly={false} required />
 
       <div className="space-y-2">
         <Label htmlFor="contributor-category">{t("contributors.category")}</Label>
