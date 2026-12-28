@@ -28,6 +28,7 @@ import { useAuth } from "@/lib/auth";
 import { todayLocal, todayLocalDdMmYyyy, formatDateTime12h, formatNumber } from "@/lib/format";
 import { exportToExcel, type ExcelColumn } from "@/lib/excelExport";
 import { usePageSize } from "@/hooks/use-page-size";
+import { useViewMode } from "@/hooks/use-view-mode";
 import { useFilterLock } from "@/hooks/use-filter-lock";
 import { useSuggestionShuffle } from "@/hooks/use-suggestion-shuffle";
 import { PageSizeSelect } from "@/components/PageSizeSelect";
@@ -451,7 +452,7 @@ function ResidentialSeekersPage() {
     },
     onError: (e: unknown) => toast.error(getFriendlyErrorMessage(e, t)),
   });
-  const [viewMode, setViewMode] = useState<"card" | "table">("card");
+  const [viewMode, setViewMode] = useViewMode("residential-seekers", auth.user?.username);
 
   const hasAccess =
     auth.hasRole("Admin") ||
@@ -639,36 +640,47 @@ function ResidentialSeekersPage() {
     return null;
   };
 
+  const requestCategoryLabel = (value?: string | null) =>
+    value === REQUEST_CATEGORY_RESIDENTIAL
+      ? t("listingCategory.Residential")
+      : value === REQUEST_CATEGORY_COMMERCIAL
+        ? t("listingCategory.Commercial")
+        : value || t("common.notProvided");
+
+  const compactJoin = (values: Array<string | null | undefined>, separator = " - ") =>
+    values.map((value) => value?.trim()).filter(Boolean).join(separator);
+
+  const compactLocationLabel = (seeker: ResidentialSeeker) =>
+    compactJoin([
+      Array.isArray(seeker.district) ? seeker.district.join(" - ") : seeker.district,
+      seeker.city,
+    ]);
+
+  const employeeNameByUsername = new Map(
+    (users.data ?? []).map((user) => [user.username, user.fullName || user.username]),
+  );
+
+  const employeeLabel = (value?: string | null) =>
+    value ? employeeNameByUsername.get(value) ?? value : t("common.notProvided");
+
   const columns: Column<ResidentialSeeker>[] = [
     {
       key: "serialNumber",
-      header: t("residentialSeekers.serialNumber"),
+      header: t("common.code"),
       cell: (r) => (
         <span className="font-mono font-medium">{r.serialNumber || t("common.notProvided")}</span>
       ),
     },
     {
       key: "requestDate",
-      header: t("residentialSeekers.requestDate"),
+      header: t("common.date"),
       cell: (r) => r.requestDate || t("common.notProvided"),
       sortable: true,
     },
     {
-      key: "reviewDate",
-      header: t("residentialSeekers.reviewDate"),
-      cell: (r) => r.reviewDate || t("common.notProvided"),
-      sortable: true,
-    },
-    {
-      key: "inspectionDate",
-      header: t("residentialSeekers.inspectionDate"),
-      cell: (r) => (
-        <span className="inline-flex items-center gap-1.5">
-          {r.inspectionDate || t("common.notProvided")}
-          {inspectionBadge(r)}
-        </span>
-      ),
-      sortable: true,
+      key: "requestCategory",
+      header: t("common.category"),
+      cell: (r) => requestCategoryLabel(r.requestCategory),
     },
     {
       key: "status",
@@ -677,31 +689,38 @@ function ResidentialSeekersPage() {
       sortable: true,
     },
     {
+      key: "sourceChannel",
+      header: t("residentialSeekers.sourceChannel"),
+      cell: (r) => (toSourceChannelArray(r.sourceChannel) ?? []).join(" - ") || t("common.notProvided"),
+    },
+    {
       key: "fullName",
-      header: t("residentialSeekers.fullName"),
+      header: t("common.clientName"),
       cell: (r) => <span className="font-medium">{r.fullName || t("common.notProvided")}</span>,
       sortable: true,
     },
     {
-      key: "nationalId",
-      header: t("common.nationalId"),
-      cell: (r) => r.nationalId || t("common.notProvided"),
+      key: "requestDescription",
+      header: t("common.details"),
+      cell: (r) =>
+        r.requestDescription ? (
+          <span className="block max-w-[260px] truncate" title={r.requestDescription}>
+            {truncateText(r.requestDescription, 80)}
+          </span>
+        ) : (
+          t("common.notProvided")
+        ),
     },
     {
       key: "mobile",
-      header: t("common.phone"),
-      cell: (r) => r.mobile || t("common.notProvided"),
+      header: t("common.phoneNumber"),
+      cell: (r) => r.mobile || r.mobile2 || t("common.notProvided"),
     },
     {
-      key: "nationality",
-      header: t("residentialSeekers.nationality"),
-      cell: (r) => r.nationality || t("common.notProvided"),
-    },
-    {
-      key: "requestDescription",
-      header: t("residentialSeekers.requestDescription"),
+      key: "propertyType",
+      header: t("common.propertyType"),
       cell: (r) =>
-        r.requestDescription ? truncateText(r.requestDescription, 60) : t("common.notProvided"),
+        r.propertyType ? localizePropertyType(t, r.propertyType) : t("common.notProvided"),
     },
     {
       key: "maxBudget",
@@ -709,54 +728,23 @@ function ResidentialSeekersPage() {
       cell: (r) => r.maxBudget || t("common.notProvided"),
     },
     {
-      key: "paymentType",
-      header: t("residentialSeekers.paymentType"),
-      cell: (r) => r.paymentType || t("common.notProvided"),
-    },
-    {
-      key: "listingType",
-      header: t("residentialSeekers.listingType"),
-      cell: (r) =>
-        r.listingType
-          ? t(`listingType.${r.listingType}`, { defaultValue: r.listingType })
-          : t("common.notProvided"),
-    },
-    {
-      key: "propertyType",
-      header: t("residentialSeekers.propertyType"),
-      cell: (r) =>
-        r.propertyType ? localizePropertyType(t, r.propertyType) : t("common.notProvided"),
-    },
-    {
-      key: "contributor",
-      header: t("residentialSeekers.contributor"),
-      cell: (r) =>
-        r.contributorName
-          ? r.contributorCategory
-            ? `${r.contributorName} (${r.contributorCategory})`
-            : r.contributorName
-          : t("common.notProvided"),
-    },
-    {
-      key: "preferredLocation",
-      header: t("residentialSeekers.preferredLocation"),
-      cell: (r) => r.preferredLocation || t("common.notProvided"),
-    },
-    {
-      key: "city",
-      header: t("common.city"),
-      cell: (r) => r.city || t("common.notProvided"),
-    },
-    {
-      key: "district",
-      header: t("common.district"),
-      cell: (r) =>
-        Array.isArray(r.district) ? r.district.join(" - ") : r.district || t("common.notProvided"),
+      key: "districtAndCity",
+      header: t("common.districtAndCity"),
+      cell: (r) => {
+        const location = compactLocationLabel(r);
+        return location ? (
+          <span className="block max-w-[200px] truncate" title={location}>
+            {location}
+          </span>
+        ) : (
+          t("common.notProvided")
+        );
+      },
     },
     {
       key: "employee",
-      header: t("residentialSeekers.employee"),
-      cell: (r) => r.employee || t("common.notProvided"),
+      header: t("common.employee"),
+      cell: (r) => employeeLabel(r.employee),
       sortable: true,
     },
   ];
@@ -788,7 +776,7 @@ function ResidentialSeekersPage() {
     { header: t("residentialSeekers.preferredLocation"), value: (r) => r.preferredLocation, width: 22 },
     { header: t("common.city"), value: (r) => r.city, width: 14 },
     { header: t("common.district"), value: (r) => (Array.isArray(r.district) ? r.district.join(" - ") : r.district), width: 18 },
-    { header: t("residentialSeekers.employee"), value: (r) => r.employee, width: 20 },
+    { header: t("residentialSeekers.employee"), value: (r) => (r.employee ? employeeNameByUsername.get(r.employee) ?? r.employee : ""), width: 20 },
     { header: t("residentialSeekers.receiver"), value: (r) => r.receiver, width: 20 },
     { header: t("residentialSeekers.sourceChannel"), value: (r) => (toSourceChannelArray(r.sourceChannel) ?? []).join(" - "), width: 20 },
     { header: t("residentialSeekers.profession"), value: (r) => r.profession, width: 16 },

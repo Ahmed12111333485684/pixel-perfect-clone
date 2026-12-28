@@ -9,6 +9,7 @@ import { useAuth } from "@/lib/auth";
 import { todayLocal, todayLocalDdMmYyyy, formatDateTime12h, formatDate } from "@/lib/format";
 import { exportToExcel, type ExcelColumn } from "@/lib/excelExport";
 import { usePageSize } from "@/hooks/use-page-size";
+import { useViewMode } from "@/hooks/use-view-mode";
 import { useFilterLock } from "@/hooks/use-filter-lock";
 import { useSuggestionShuffle } from "@/hooks/use-suggestion-shuffle";
 import { getFriendlyErrorMessage } from "@/lib/errorUtils";
@@ -452,7 +453,7 @@ function CommercialListingsPage() {
   const [createDocumentDraft, setCreateDocumentDraft] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [deletingRecord, setDeletingRecord] = useState(false);
-  const [viewMode, setViewMode] = useState<"card" | "table">("card");
+  const [viewMode, setViewMode] = useViewMode("listings", auth.user?.username);
   const [lightboxImages, setLightboxImages] = useState<{ src: string; alt: string; mimeType?: string }[]>([]);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [partnerDialogOpen, setPartnerDialogOpen] = useState(false);
@@ -672,38 +673,139 @@ function CommercialListingsPage() {
 
   const listingCategoryLabel = (value?: string | null) => t(`listingCategory.${normalizeListingCategory(value)}`);
 
+  const compactText = (value: string | null | undefined, limit = 80) => {
+    if (!value) return "";
+    return value.length > limit ? `${value.slice(0, limit - 1)}…` : value;
+  };
+
+  const compactJoin = (values: Array<string | null | undefined>, separator = " - ") =>
+    values.map((value) => value?.trim()).filter(Boolean).join(separator);
+
+  const compactDetailsLabel = (listing: CommercialListing) =>
+    compactJoin([listing.adText1, listing.adText2], " — ");
+
+  const compactLocationLabel = (listing: CommercialListing) =>
+    compactJoin([
+      Array.isArray(listing.district) ? listing.district.join(" - ") : listing.district,
+      listing.city,
+    ]);
+
+  const employeeNameByUsername = new Map(
+    (users.data ?? []).map((user) => [user.username, user.fullName || user.username]),
+  );
+
+  const employeeLabel = (value?: string | null) =>
+    value ? employeeNameByUsername.get(value) ?? value : t("common.notProvided");
+
   const columns: Column<CommercialListing>[] = [
-    { key: "contactDate", header: t("commercialListings.contactDate"), cell: (r) => r.contactDate || t("common.notProvided"), sortable: true },
-    { key: "listingCategory", header: t("commercialListings.listingCategory"), cell: (r) => listingCategoryLabel(r.listingCategory), sortable: true },
-    { key: "propertyStatus", header: t("commercialListings.propertyStatus"), cell: (r) => <StatusBadge tone={statusTone(r.propertyStatus)}>{statusLabel(r.propertyStatus)}</StatusBadge>, sortable: true },
     {
-      key: "dealThrough", header: t("commercialListings.dealThrough"), cell: (r) => {
+      key: "offerCode",
+      header: t("common.code"),
+      cell: (r) => (r.offerCode ? <span className="font-mono font-medium">{r.offerCode}</span> : t("common.notProvided")),
+    },
+    {
+      key: "contactDate",
+      header: t("common.date"),
+      cell: (r) => r.contactDate || t("common.notProvided"),
+      sortable: true,
+    },
+    {
+      key: "listingCategory",
+      header: t("common.category"),
+      cell: (r) => listingCategoryLabel(r.listingCategory),
+      sortable: true,
+    },
+    {
+      key: "propertyStatus",
+      header: t("commercialListings.propertyStatus"),
+      cell: (r) => <StatusBadge tone={statusTone(r.propertyStatus)}>{statusLabel(r.propertyStatus)}</StatusBadge>,
+      sortable: true,
+    },
+    {
+      key: "dealThrough",
+      header: t("commercialListings.dealThrough"),
+      cell: (r) => {
         const normalized = normalizeValue(r.dealThrough);
         if (!normalized) return t("common.notProvided");
         if (normalized === DEAL_THROUGH_OWNER) return t("commercialListings.dealThroughOwner");
         if (normalized === DEAL_THROUGH_OFFICE) return t("commercialListings.dealThroughOffice");
         return r.dealThrough || t("common.notProvided");
-      }, sortable: true
+      },
+      sortable: true,
     },
-    { key: "brokerageContractsCount", header: t("commercialListings.brokerageContracts"), cell: (r) => { const count = r.brokerageContracts?.length ?? 0; return count > 0 ? `${count}` : t("common.notProvided"); } },
-    { key: "ownerName", header: t("commercialListings.ownerName"), cell: (r) => <span className="font-medium">{r.ownerName || t("common.notProvided")}</span>, sortable: true },
-    { key: "deedNumber", header: t("commercialListings.deedNumber"), cell: (r) => (r.deedNumber ? <span className="font-mono text-sm">{r.deedNumber}</span> : t("common.notProvided")) },
-    { key: "mobile1", header: t("commercialListings.mobile1"), cell: (r) => r.mobile1 || t("common.notProvided") },
-    { key: "nationality", header: t("common.nationality"), cell: (r) => r.nationality || t("common.notProvided") },
-    { key: "propertyType", header: t("commercialListings.propertyType"), cell: (r) => r.propertyType ? t(`propertyType.${r.propertyType}`, { defaultValue: r.propertyType }) : t("common.notProvided"), sortable: true },
-    { key: "rentAmount", header: t("commercialListings.rentAmount"), cell: (r) => r.rentAmount || t("common.notProvided"), sortable: true },
-    { key: "paymentType", header: t("commercialListings.paymentType"), cell: (r) => r.paymentType || t("common.notProvided"), sortable: true },
-    { key: "city", header: t("common.city"), cell: (r) => r.city || t("common.notProvided"), sortable: true },
-    { key: "district", header: t("common.district"), cell: (r) => Array.isArray(r.district) ? r.district.join(" - ") : (r.district || t("common.notProvided")), sortable: true },
-    { key: "location", header: t("commercialListings.location"), cell: (r) => r.location || t("common.notProvided"), sortable: true },
     {
-      key: "amenities", header: t("nav.amenities", { defaultValue: "Amenities" }), cell: (r) => r.amenities && r.amenities.length > 0 ? (
-        <div className="flex flex-wrap gap-1">
-          {r.amenities.map(a => <span key={a.id} className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">{a.name}</span>)}
-        </div>
-      ) : t("common.notProvided")
+      key: "ownerName",
+      header: t("common.ownerName"),
+      cell: (r) => <span className="font-medium">{r.ownerName || t("common.notProvided")}</span>,
+      sortable: true,
     },
-    { key: "employee", header: t("common.employee"), cell: (r) => r.employee || t("common.notProvided"), sortable: true },
+    {
+      key: "details",
+      header: t("common.details"),
+      cell: (r) => {
+        const details = compactDetailsLabel(r);
+        return details ? (
+          <span className="block max-w-[260px] truncate" title={details}>
+            {compactText(details)}
+          </span>
+        ) : (
+          t("common.notProvided")
+        );
+      },
+    },
+    {
+      key: "mobile1",
+      header: t("common.phoneNumber"),
+      cell: (r) => r.mobile1 || r.mobile2 || t("common.notProvided"),
+    },
+    {
+      key: "propertyType",
+      header: t("common.propertyType"),
+      cell: (r) => (r.propertyType ? t(`propertyType.${r.propertyType}`, { defaultValue: r.propertyType }) : t("common.notProvided")),
+      sortable: true,
+    },
+    {
+      key: "rentAmount",
+      header: t("commercialListings.rentAmount"),
+      cell: (r) => r.rentAmount || t("common.notProvided"),
+      sortable: true,
+    },
+    {
+      key: "districtAndCity",
+      header: t("common.districtAndCity"),
+      cell: (r) => {
+        const location = compactLocationLabel(r);
+        return location ? (
+          <span className="block max-w-[200px] truncate" title={location}>
+            {location}
+          </span>
+        ) : (
+          t("common.notProvided")
+        );
+      },
+    },
+    {
+      key: "amenities",
+      header: t("nav.amenities", { defaultValue: "Amenities" }),
+      cell: (r) =>
+        r.amenities && r.amenities.length > 0 ? (
+          <div className="flex max-w-[260px] flex-wrap gap-1">
+            {r.amenities.map((amenity) => (
+              <span key={amenity.id} className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+                {amenity.name}
+              </span>
+            ))}
+          </div>
+        ) : (
+          t("common.notProvided")
+        ),
+    },
+    {
+      key: "employee",
+      header: t("common.employee"),
+      cell: (r) => employeeLabel(r.employee),
+      sortable: true,
+    },
   ];
 
   const exportColumns: ExcelColumn<CommercialListing>[] = [
@@ -723,7 +825,7 @@ function CommercialListingsPage() {
       width: 16,
     },
     { header: t("commercialListings.listingType"), value: (r) => r.listingType, width: 14 },
-    { header: t("common.employee"), value: (r) => r.employee, width: 20 },
+    { header: t("common.employee"), value: (r) => (r.employee ? employeeNameByUsername.get(r.employee) ?? r.employee : ""), width: 20 },
     { header: t("commercialListings.ownerName"), value: (r) => r.ownerName, width: 24 },
     { header: t("commercialListings.mobile1"), value: (r) => r.mobile1, width: 18, text: true },
     { header: t("commercialListings.mobile2"), value: (r) => r.mobile2, width: 18, text: true },
