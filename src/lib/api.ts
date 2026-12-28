@@ -222,6 +222,32 @@ export interface CreatePartnerAccountDto {
   password: string;
 }
 
+export interface Contributor {
+  id: string;
+  contributorType: string;
+  name: string;
+  phone: string;
+  activity?: string | null;
+  category: string;
+  createdAt: string;
+  updatedAt?: string | null;
+}
+
+export interface ContributorLookup {
+  id: string;
+  name: string;
+  category: string;
+  contributorType: string;
+}
+
+export interface ContributorInput {
+  contributorType: string;
+  name: string;
+  phone: string;
+  activity?: string;
+  category: string;
+}
+
 export interface OwnerStats {
   ownerId: number;
   propertiesPending?: number;
@@ -649,6 +675,9 @@ export interface ResidentialSeeker {
   sourceChannel?: string[] | null;
   listingType?: string | null;
   propertyType?: string | null;
+  contributorId?: string | null;
+  contributorName?: string | null;
+  contributorCategory?: string | null;
   mobile?: string | null;
   mobile2?: string | null;
   fullName?: string | null;
@@ -933,6 +962,33 @@ export function createPartnerAccount(id: string, input: CreatePartnerAccountDto)
 
 export function submitPartnerLead(formData: FormData) {
   return api<Lead>("/api/leads/submit-partner", { method: "POST", formData });
+}
+
+// ============ Contributor helpers ============
+export function fetchContributors() {
+  return api<Contributor[]>("/api/contributors");
+}
+
+export function fetchContributorsLookup(category?: string) {
+  return api<ContributorLookup[]>("/api/contributors/lookup", {
+    query: { category },
+  });
+}
+
+export function fetchContributor(id: string) {
+  return api<Contributor>(`/api/contributors/${id}`);
+}
+
+export function createContributor(input: ContributorInput) {
+  return api<Contributor>("/api/contributors", { method: "POST", body: input });
+}
+
+export function updateContributor(id: string, input: ContributorInput) {
+  return api(`/api/contributors/${id}`, { method: "PUT", body: input });
+}
+
+export function deleteContributor(id: string) {
+  return api(`/api/contributors/${id}`, { method: "DELETE" });
 }
 
 export function fetchPartnerLeads() {

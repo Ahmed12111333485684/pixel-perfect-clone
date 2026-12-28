@@ -42,6 +42,11 @@ const FIELD_LABELS_AR: Record<string, string> = {
   offerCode: "رمز العرض / المرجع",
   serialNumber: "الرقم التسلسلي",
   code: "الكود المرجعي",
+  name: "الاسم",
+  activity: "النشاط",
+  category: "الصفة",
+  contributorType: "النوع",
+  contributorCategory: "صفة المساهم",
   "common-propertytype": "نوع العقار",
   "common.propertyType": "نوع العقار",
   "residentialSeekers.propertyType": "نوع العقار",
@@ -77,6 +82,10 @@ const INVALID_OPERATION_AR: Record<string, string> = {
   "Screen permissions can only be set for Employee users": "أذونات الشاشات متاحة فقط لمستخدمي (Employee).",
   "Username already in use": "اسم المستخدم مستخدم بالفعل.",
 };
+
+function containsArabic(message?: string | null): boolean {
+  return !!message && /[\u0600-\u06FF]/.test(message);
+}
 
 function mapInvalidOperationMessage(message: string): string | null {
   const normalized = message.trim();
@@ -132,6 +141,7 @@ export function getFriendlyErrorMessage(err: unknown, t?: TranslateFn): string {
     if (err.errorCode) {
       switch (err.errorCode) {
         case "ERR_NOT_FOUND":
+          if (containsArabic(err.message)) return err.message;
           return translate("error.notFound", { defaultValue: "العنصر المطلوب غير موجود." });
         case "ERR_VALIDATION_FAILED":
           return translate("error.validation", { defaultValue: "يرجى تصحيح الأخطاء التالية:" });
@@ -149,6 +159,7 @@ export function getFriendlyErrorMessage(err: unknown, t?: TranslateFn): string {
             if (err.message.includes("AdNumber") || err.message.includes("Ad number")) return "رقم الإعلان موجود بالفعل.";
             if (err.message.includes("Code")) return "الكود المرجعي موجود بالفعل.";
           }
+          if (containsArabic(err.message)) return err.message;
           return translate("error.duplicateKey", { defaultValue: "بيانات مكررة: البيانات المدخلة مكررة وموجودة بالفعل في النظام." });
         case "ERR_DB_UPDATE":
           return translate("error.dbUpdate", { defaultValue: "تعذر حفظ البيانات. يرجى التأكد من عدم وجود بيانات مكررة أو خاطئة." });
@@ -156,9 +167,11 @@ export function getFriendlyErrorMessage(err: unknown, t?: TranslateFn): string {
           if (err.message) {
             const mapped = mapInvalidOperationMessage(err.message);
             if (mapped) return mapped;
+            if (containsArabic(err.message)) return err.message;
           }
           return translate("error.invalidOperation", { defaultValue: "الإجراء غير مسموح به في الحالة الحالية." });
         case "ERR_BAD_REQUEST":
+          if (containsArabic(err.message)) return err.message;
           return translate("error.badRequest", { defaultValue: "بيانات الطلب غير صالحة. يرجى التحقق من البيانات المدخلة." });
         case "ERR_INTERNAL_SERVER":
           return translate("error.serverError", { defaultValue: "حدث خطأ في الخادم. يرجى التواصل مع الدعم أو المحاولة لاحقاً." });

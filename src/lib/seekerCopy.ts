@@ -6,6 +6,8 @@ export type SeekerCopySource = Pick<
   | "requestCategory"
   | "requestDescription"
   | "fullName"
+  | "contributorName"
+  | "contributorCategory"
   | "mobile"
   | "mobile2"
   | "serialNumber"
@@ -32,12 +34,16 @@ export function buildSeekerCopyText(seeker: SeekerCopySource): string {
   const rawCategory = cleanText(seeker.requestCategory);
   const category = CATEGORY_LABELS[rawCategory.toLowerCase()] ?? rawCategory;
   const phone = cleanText(seeker.mobile) || cleanText(seeker.mobile2);
+  const contributor = [cleanText(seeker.contributorName), cleanText(seeker.contributorCategory)]
+    .filter(Boolean)
+    .join(" - ");
 
   return [
     line("الأحياء", districts),
     line("الغرض", category),
     line("التفاصيل", cleanText(seeker.requestDescription)),
     line("الاسم", cleanText(seeker.fullName)),
+    line("المساهم", contributor),
     line("رقم الجوال", phone),
     line("رقم الطلب", cleanText(seeker.serialNumber)),
   ].join("\n");

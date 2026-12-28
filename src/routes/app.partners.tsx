@@ -21,6 +21,8 @@ import { FormDialog, ConfirmDialog } from "@/components/FormDialog";
 import { MediaPreview } from "@/components/MediaPreview";
 import { MediaLightbox } from "@/components/MediaLightbox";
 import { PartnerDialog, FormField } from "@/components/partners/PartnerDialog";
+import { ContributorsPanel } from "@/components/contributors/ContributorsPanel";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ImagePlus, KeyRound, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/format";
@@ -34,6 +36,7 @@ function PartnersPage() {
   const { t } = useTranslation();
   const auth = useAuth();
   const qc = useQueryClient();
+  const [activeTab, setActiveTab] = useState<"partners" | "contributors">("partners");
 
   const list = useQuery({
     queryKey: ["partners"],
@@ -269,73 +272,91 @@ function PartnersPage() {
       <PageHeader
         title={t("nav.partners")}
         actions={
-          <Button onClick={() => setCreating(true)}>
-            <Plus className="me-1 h-4 w-4" /> {t("common.add")}
-          </Button>
+          activeTab === "partners" ? (
+            <Button onClick={() => setCreating(true)}>
+              <Plus className="me-1 h-4 w-4" /> {t("common.add")}
+            </Button>
+          ) : undefined
         }
       />
 
-      <div className="mb-4">
-        <Input
-          placeholder={t("common.search")}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="max-w-sm"
-        />
-      </div>
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => setActiveTab(value as "partners" | "contributors")}
+      >
+        <TabsList className="mb-4">
+          <TabsTrigger value="partners">{t("contributors.tabPartners")}</TabsTrigger>
+          <TabsTrigger value="contributors">{t("contributors.tabContributors")}</TabsTrigger>
+        </TabsList>
 
-      <DataTable
-        columns={cols}
-        rows={filtered}
-        loading={list.isLoading}
-        error={list.error}
-        rowKey={(r) => r.id}
-        onRowClick={(r) => setEditing(r)}
-        onEdit={(r) => setEditing(r)}
-        onDelete={(r) => setDeleting(r)}
-        sortKey={sortBy}
-        sortDir={sortDir}
-        onSort={handleSort}
-      />
+        <TabsContent value="partners">
+          <div className="mb-4">
+            <Input
+              placeholder={t("common.search")}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="max-w-sm"
+            />
+          </div>
 
-      <PartnerDialog
-        open={creating || !!editing}
-        onOpenChange={(v) => {
-          if (!v) {
-            setCreating(false);
-            setEditing(null);
-          }
-        }}
-        partner={editing}
-        submitting={upsert.isPending}
-        onSubmit={(vals) => upsert.mutate({ ...vals, id: editing?.id })}
-      />
+          <DataTable
+            columns={cols}
+            rows={filtered}
+            loading={list.isLoading}
+            error={list.error}
+            rowKey={(r) => r.id}
+            onRowClick={(r) => setEditing(r)}
+            onEdit={(r) => setEditing(r)}
+            onDelete={(r) => setDeleting(r)}
+            sortKey={sortBy}
+            sortDir={sortDir}
+            onSort={handleSort}
+          />
 
-      {/* Lightbox */}
-      {lightboxIndex !== null && lightboxImages.length > 0 && (
-        <MediaLightbox
-          images={lightboxImages}
-          index={lightboxIndex}
-          onClose={() => setLightboxIndex(null)}
-          onChange={setLightboxIndex}
-        />
-      )}
+          <PartnerDialog
+            open={creating || !!editing}
+            onOpenChange={(v) => {
+              if (!v) {
+                setCreating(false);
+                setEditing(null);
+              }
+            }}
+            partner={editing}
+            submitting={upsert.isPending}
+            onSubmit={(vals) => upsert.mutate({ ...vals, id: editing?.id })}
+          />
 
-      <ConfirmDialog
-        open={!!deleting}
-        onOpenChange={(v) => !v && setDeleting(null)}
-        title={`${t("common.delete")}: ${deleting?.fullName ?? ""}`}
-        destructive
-        loading={del.isPending}
-        onConfirm={() => deleting && del.mutate(deleting.id)}
-      />
+          {/* Lightbox */}
+          {lightboxIndex !== null && lightboxImages.length > 0 && (
+            <MediaLightbox
+              images={lightboxImages}
+              index={lightboxIndex}
+              onClose={() => setLightboxIndex(null)}
+              onChange={setLightboxIndex}
+            />
+          )}
 
-      <PartnerAccountDialog
-        partner={accountFor}
-        onOpenChange={(v) => !v && setAccountFor(null)}
-        submitting={createAccount.isPending}
-        onSubmit={(vals) => accountFor && createAccount.mutate({ id: accountFor.id, ...vals })}
-      />
+          <ConfirmDialog
+            open={!!deleting}
+            onOpenChange={(v) => !v && setDeleting(null)}
+            title={`${t("common.delete")}: ${deleting?.fullName ?? ""}`}
+            destructive
+            loading={del.isPending}
+            onConfirm={() => deleting && del.mutate(deleting.id)}
+          />
+
+          <PartnerAccountDialog
+            partner={accountFor}
+            onOpenChange={(v) => !v && setAccountFor(null)}
+            submitting={createAccount.isPending}
+            onSubmit={(vals) => accountFor && createAccount.mutate({ id: accountFor.id, ...vals })}
+          />
+        </TabsContent>
+
+        <TabsContent value="contributors">
+          <ContributorsPanel />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

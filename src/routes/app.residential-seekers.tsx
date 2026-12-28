@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+﻿import { createFileRoute } from "@tanstack/react-router";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
@@ -7,9 +7,13 @@ import {
   api,
   resolveApiAssetUrl,
   createPartner,
+  createContributor,
+  fetchContributorsLookup,
   uploadRecordDocument,
   type ResidentialSeeker,
   type RequestPropertySuggestion,
+  type ContributorInput,
+  type ContributorLookup,
   fetchPartnersLookup,
   type UserDto,
   type Partner,
@@ -18,6 +22,8 @@ import {
 import { getFriendlyErrorMessage } from "@/lib/errorUtils";
 import { syncCreated, syncUpdated, syncRemoved } from "@/lib/queryCache";
 import { PartnerDialog } from "@/components/partners/PartnerDialog";
+import { ContributorDialog } from "@/components/contributors/ContributorDialog";
+import { CONTRIBUTOR_CATEGORIES } from "@/lib/contributors";
 import { useAuth } from "@/lib/auth";
 import { todayLocal, todayLocalDdMmYyyy, formatDateTime12h, formatNumber } from "@/lib/format";
 import { exportToExcel, type ExcelColumn } from "@/lib/excelExport";
@@ -192,6 +198,7 @@ const RESIDENTIAL_FIELDS = [
   "sourceChannel",
   "listingType",
   "propertyType",
+  "contributorId",
   "fullName",
   "nationalId",
   "mobile",
@@ -245,6 +252,10 @@ function buildResidentialPayload(fd: FormData, original?: ResidentialSeeker | nu
     if (original && unchanged) return;
     if (key === "serialNumber" && value === "") return;
     if (numericFields.includes(key) && value === "") value = original ? "" : null;
+    if (key === "contributorId") {
+      payload[key] = value || null;
+      return;
+    }
     payload[key] = value;
   });
 
@@ -364,6 +375,13 @@ function ResidentialSeekersPage() {
   const [deletingRecord, setDeletingRecord] = useState(false);
   const [partnerDialogOpen, setPartnerDialogOpen] = useState(false);
   const [partnerToSelect, setPartnerToSelect] = useState<string | null>(null);
+  const [contributorDialogOpen, setContributorDialogOpen] = useState(false);
+  const [contributorDialogCategory, setContributorDialogCategory] = useState("");
+  const [contributorToSelect, setContributorToSelect] = useState<{
+    id: string;
+    category: string;
+    name: string;
+  } | null>(null);
 
   const createPartnerMut = useMutation({
     mutationFn: async (vals: {
@@ -404,6 +422,35 @@ function ResidentialSeekersPage() {
     },
     onError: (e: Error) => toast.error(e.message),
   });
+
+  const createContributorMut = useMutation({
+    mutationFn: (vals: ContributorInput) => createContributor(vals),
+    onSuccess: (created, vals) => {
+      qc.invalidateQueries({ queryKey: ["contributors"] });
+      toast.success(t("common.success"));
+      setContributorDialogOpen(false);
+      if (created?.id) {
+        const category = created.category || vals.category;
+        const name = created.name || vals.name;
+        const lookupEntry: ContributorLookup = {
+          id: created.id,
+          name,
+          category,
+          contributorType: created.contributorType || vals.contributorType,
+        };
+        qc.setQueryData<ContributorLookup[]>(["contributors", "lookup", category], (prev) => {
+          const rest = (prev ?? []).filter((item) => item.id !== created.id);
+          return [...rest, lookupEntry].sort((a, b) => a.name.localeCompare(b.name));
+        });
+        setContributorToSelect({
+          id: created.id,
+          category,
+          name,
+        });
+      }
+    },
+    onError: (e: unknown) => toast.error(getFriendlyErrorMessage(e, t)),
+  });
   const [viewMode, setViewMode] = useState<"card" | "table">("card");
 
   const hasAccess =
@@ -412,6 +459,12 @@ function ResidentialSeekersPage() {
     auth.user?.screenPermissions.includes("/app/residential-seekers");
   const canManage = auth.isStaff || auth.isPartner;
   const isAdmin = auth.hasRole("Admin");
+  const canAddContributor = auth.isStaff;
+
+  const openContributorDialog = (category: string) => {
+    setContributorDialogCategory(category);
+    setContributorDialogOpen(true);
+  };
 
   // Fetch all seekers (paginated client-side) so we can filter locally on every facet.
   const seekers = useQuery<ResidentialSeeker[]>({
@@ -675,6 +728,16 @@ function ResidentialSeekersPage() {
         r.propertyType ? localizePropertyType(t, r.propertyType) : t("common.notProvided"),
     },
     {
+      key: "contributor",
+      header: t("residentialSeekers.contributor"),
+      cell: (r) =>
+        r.contributorName
+          ? r.contributorCategory
+            ? `${r.contributorName} (${r.contributorCategory})`
+            : r.contributorName
+          : t("common.notProvided"),
+    },
+    {
       key: "preferredLocation",
       header: t("residentialSeekers.preferredLocation"),
       cell: (r) => r.preferredLocation || t("common.notProvided"),
@@ -714,6 +777,14 @@ function ResidentialSeekersPage() {
     { header: t("residentialSeekers.paymentType"), value: (r) => r.paymentType, width: 16 },
     { header: t("residentialSeekers.listingType"), value: (r) => (r.listingType ? t(`listingType.${r.listingType}`, { defaultValue: r.listingType }) : ""), width: 14 },
     { header: t("residentialSeekers.propertyType"), value: (r) => (r.propertyType ? localizePropertyType(t, r.propertyType) : ""), width: 18 },
+    {
+      header: t("residentialSeekers.contributor"),
+      value: (r) =>
+        r.contributorName
+          ? [r.contributorName, r.contributorCategory].filter(Boolean).join(" - ")
+          : "",
+      width: 24,
+    },
     { header: t("residentialSeekers.preferredLocation"), value: (r) => r.preferredLocation, width: 22 },
     { header: t("common.city"), value: (r) => r.city, width: 14 },
     { header: t("common.district"), value: (r) => (Array.isArray(r.district) ? r.district.join(" - ") : r.district), width: 18 },
@@ -810,6 +881,8 @@ function ResidentialSeekersPage() {
           r.notes,
           r.listingType,
           r.propertyType,
+          r.contributorName,
+          r.contributorCategory,
         ],
         [r.mobile, r.mobile2],
         deferredInputQ,
@@ -1236,6 +1309,18 @@ function ResidentialSeekersPage() {
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">
+                      {t("residentialSeekers.contributor")}
+                    </span>
+                    <span className="truncate max-w-[140px]" title={r.contributorName ?? undefined}>
+                      {r.contributorName
+                        ? r.contributorCategory
+                          ? `${r.contributorName} (${r.contributorCategory})`
+                          : r.contributorName
+                        : t("common.notProvided")}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">
                       {t("residentialSeekers.listingType")}
                     </span>
                     <span>
@@ -1410,6 +1495,10 @@ function ResidentialSeekersPage() {
         onAddPartner={() => setPartnerDialogOpen(true)}
         partnerToSelect={partnerToSelect}
         onPartnerSelected={() => setPartnerToSelect(null)}
+        canAddContributor={canAddContributor}
+        onAddContributor={openContributorDialog}
+        contributorToSelect={contributorToSelect}
+        onContributorSelected={() => setContributorToSelect(null)}
         onDocumentsDraftChange={setCreateDocumentDraft}
         isAdmin={isAdmin}
       />
@@ -1441,6 +1530,10 @@ function ResidentialSeekersPage() {
         onAddPartner={() => setPartnerDialogOpen(true)}
         partnerToSelect={partnerToSelect}
         onPartnerSelected={() => setPartnerToSelect(null)}
+        canAddContributor={canAddContributor}
+        onAddContributor={openContributorDialog}
+        contributorToSelect={contributorToSelect}
+        onContributorSelected={() => setContributorToSelect(null)}
         onCopy={(seeker) => void handleCopySeeker(seeker)}
         isAdmin={isAdmin}
       />
@@ -1451,6 +1544,15 @@ function ResidentialSeekersPage() {
         partner={null}
         submitting={createPartnerMut.isPending}
         onSubmit={(vals) => createPartnerMut.mutate(vals)}
+      />
+
+      <ContributorDialog
+        open={contributorDialogOpen}
+        onOpenChange={setContributorDialogOpen}
+        contributor={null}
+        defaultCategory={contributorDialogCategory}
+        submitting={createContributorMut.isPending}
+        onSubmit={(vals) => createContributorMut.mutate(vals)}
       />
 
       <ConfirmDialog
@@ -1512,6 +1614,10 @@ function ResidentialSeekerDialog({
   onAddPartner,
   partnerToSelect = null,
   onPartnerSelected,
+  canAddContributor = false,
+  onAddContributor,
+  contributorToSelect = null,
+  onContributorSelected,
   onCopy,
   onDocumentsDraftChange,
   isAdmin,
@@ -1532,6 +1638,10 @@ function ResidentialSeekerDialog({
   onAddPartner?: () => void;
   partnerToSelect?: string | null;
   onPartnerSelected?: () => void;
+  canAddContributor?: boolean;
+  onAddContributor?: (category: string) => void;
+  contributorToSelect?: { id: string; category: string; name: string } | null;
+  onContributorSelected?: () => void;
   onCopy?: (seeker: ResidentialSeeker) => void;
   onDocumentsDraftChange?: (files: File[]) => void;
   isAdmin: boolean;
@@ -1548,6 +1658,20 @@ function ResidentialSeekerDialog({
     );
     onPartnerSelected?.();
   }, [open, partnerToSelect, onPartnerSelected]);
+
+  const [contributorCategory, setContributorCategory] = useState(seeker?.contributorCategory ?? "");
+  const [contributorId, setContributorId] = useState(seeker?.contributorId ?? "");
+  const [contributorFallbackName, setContributorFallbackName] = useState(
+    seeker?.contributorName ?? "",
+  );
+
+  useEffect(() => {
+    if (!open || !contributorToSelect) return;
+    setContributorCategory(contributorToSelect.category);
+    setContributorId(contributorToSelect.id);
+    setContributorFallbackName(contributorToSelect.name);
+    onContributorSelected?.();
+  }, [open, contributorToSelect, onContributorSelected]);
 
   const [listingType, setListingType] = useState(seeker?.listingType ?? "Rental");
   const [requestCategory, setRequestCategory] = useState(seeker?.requestCategory ?? "سكني");
@@ -1817,6 +1941,23 @@ function ResidentialSeekerDialog({
               min={1}
             />
           )}
+          <ContributorField
+            category={contributorCategory}
+            value={contributorId}
+            fallbackName={contributorFallbackName}
+            readOnly={readOnly}
+            canAdd={canAddContributor && !!onAddContributor}
+            onCategoryChange={(value) => {
+              setContributorCategory(value);
+              setContributorId("");
+              setContributorFallbackName("");
+            }}
+            onValueChange={(value) => {
+              setContributorId(value);
+              setContributorFallbackName("");
+            }}
+            onAdd={() => onAddContributor?.(contributorCategory)}
+          />
           {listingType === "Rental" && requestCategory === "تجاري" && (
             <>
               <TextField
@@ -2273,6 +2414,100 @@ function SelectField({
           className="mt-1"
         />
       )}
+    </div>
+  );
+}
+
+function ContributorField({
+  category,
+  value,
+  fallbackName = "",
+  readOnly,
+  canAdd,
+  onCategoryChange,
+  onValueChange,
+  onAdd,
+}: {
+  category: string;
+  value: string;
+  fallbackName?: string;
+  readOnly: boolean;
+  canAdd: boolean;
+  onCategoryChange: (value: string) => void;
+  onValueChange: (value: string) => void;
+  onAdd: () => void;
+}) {
+  const { t } = useTranslation();
+  const { data, isLoading } = useQuery({
+    queryKey: ["contributors", "lookup", category],
+    queryFn: () => fetchContributorsLookup(category),
+    enabled: !!category,
+  });
+  const contributors = data ?? [];
+  const hasValueOption = contributors.some((c) => c.id === value);
+
+  return (
+    <div className="space-y-2 sm:col-span-2">
+      <div className="flex items-center justify-between gap-2">
+        <Label className="text-xs font-medium">{t("residentialSeekers.contributor")}</Label>
+        {canAdd && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 gap-1 px-2 text-xs"
+            disabled={!category || readOnly}
+            onClick={onAdd}
+            title={t("contributors.add")}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {t("common.add")}
+          </Button>
+        )}
+      </div>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <Select
+          value={category || EMPTY_SELECT_VALUE}
+          onValueChange={(next) => onCategoryChange(next === EMPTY_SELECT_VALUE ? "" : next)}
+          disabled={readOnly}
+        >
+          <SelectTrigger aria-label={t("contributors.category")}>
+            <SelectValue placeholder={t("contributors.selectCategory")} />
+          </SelectTrigger>
+          <SelectContent>
+            {CONTRIBUTOR_CATEGORIES.map((item) => (
+              <SelectItem key={item} value={item}>
+                {item}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          value={value || EMPTY_SELECT_VALUE}
+          onValueChange={(next) => onValueChange(next === EMPTY_SELECT_VALUE ? "" : next)}
+          disabled={readOnly || !category || isLoading}
+        >
+          <SelectTrigger aria-label={t("residentialSeekers.contributor")}>
+            <SelectValue
+              placeholder={
+                category ? t("contributors.selectContributor") : t("contributors.categoryPrompt")
+              }
+            />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={EMPTY_SELECT_VALUE}>{t("common.notSpecified")}</SelectItem>
+            {contributors.map((contributor) => (
+              <SelectItem key={contributor.id} value={contributor.id}>
+                {contributor.name}
+              </SelectItem>
+            ))}
+            {value && !hasValueOption && fallbackName && (
+              <SelectItem value={value}>{fallbackName}</SelectItem>
+            )}
+          </SelectContent>
+        </Select>
+      </div>
+      <input type="hidden" name="contributorId" value={value} />
     </div>
   );
 }

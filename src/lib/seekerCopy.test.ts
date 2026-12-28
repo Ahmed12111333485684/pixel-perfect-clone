@@ -8,6 +8,8 @@ describe("buildSeekerCopyText", () => {
       requestCategory: "سكني",
       requestDescription: "شقة قريبة من الحرم",
       fullName: "ميزر الرباعي",
+      contributorName: "مكتب الأمانة",
+      contributorCategory: "مكتب عقاري",
       mobile: "+966 532842495",
       mobile2: "+966 500000000",
       serialNumber: "R-5965",
@@ -19,6 +21,7 @@ describe("buildSeekerCopyText", () => {
         "الغرض: سكني",
         "التفاصيل: شقة قريبة من الحرم",
         "الاسم: ميزر الرباعي",
+        "المساهم: مكتب الأمانة - مكتب عقاري",
         "رقم الجوال: +966 532842495",
         "رقم الطلب: R-5965",
       ].join("\n"),
@@ -31,6 +34,8 @@ describe("buildSeekerCopyText", () => {
       requestCategory: "تجاري",
       requestDescription: null,
       fullName: "خالد",
+      contributorName: null,
+      contributorCategory: null,
       mobile: "  ",
       mobile2: "+966 500000000",
       serialNumber: "R-1",
@@ -44,6 +49,8 @@ describe("buildSeekerCopyText", () => {
       district: null,
       requestDescription: null,
       fullName: null,
+      contributorName: null,
+      contributorCategory: null,
       mobile: null,
       mobile2: null,
       serialNumber: null,
@@ -63,13 +70,23 @@ describe("buildSeekerCopyText", () => {
       requestCategory: null,
       requestDescription: null,
       fullName: null,
+      contributorName: null,
+      contributorCategory: null,
       mobile: null,
       mobile2: null,
       serialNumber: null,
     });
 
     expect(text).toBe(
-      ["الأحياء:", "الغرض:", "التفاصيل:", "الاسم:", "رقم الجوال:", "رقم الطلب:"].join("\n"),
+      [
+        "الأحياء:",
+        "الغرض:",
+        "التفاصيل:",
+        "الاسم:",
+        "المساهم:",
+        "رقم الجوال:",
+        "رقم الطلب:",
+      ].join("\n"),
     );
   });
 });
