@@ -544,6 +544,7 @@ export interface CommercialListing {
   ownerName?: string | null;
   mobile1?: string | null;
   mobile2?: string | null;
+  nationality?: string | null;
   availableUnits?: string | null;
   deedNumber?: string | null;
   propertyType?: string | null;

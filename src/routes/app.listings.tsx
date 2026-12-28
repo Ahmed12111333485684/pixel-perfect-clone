@@ -31,6 +31,7 @@ import { PhoneField } from "@/components/form/PhoneField";
 import { ComboboxField } from "@/components/form/ComboboxField";
 import { MultiComboboxField } from "@/components/form/MultiComboboxField";
 import { CITIES, getDistricts } from "@/lib/locations";
+import { NATIONALITIES } from "@/lib/nationalities";
 import { getPropertyTypesByCategory, getPropertyTypeFilterOptions, matchesPropertyType } from "@/lib/property-types";
 import { SALE_PAYMENT_TYPES, RENTAL_PAYMENT_TYPES } from "@/lib/payment-types";
 import { CommercialListingImageManager } from "@/components/CommercialListingImageManager";
@@ -88,6 +89,7 @@ const COMMERCIAL_FIELDS = [
   "ownerName",
   "mobile1",
   "mobile2",
+  "nationality",
   "availableUnits",
   "deedNumber",
   "propertyType",
@@ -687,6 +689,7 @@ function CommercialListingsPage() {
     { key: "ownerName", header: t("commercialListings.ownerName"), cell: (r) => <span className="font-medium">{r.ownerName || t("common.notProvided")}</span>, sortable: true },
     { key: "deedNumber", header: t("commercialListings.deedNumber"), cell: (r) => (r.deedNumber ? <span className="font-mono text-sm">{r.deedNumber}</span> : t("common.notProvided")) },
     { key: "mobile1", header: t("commercialListings.mobile1"), cell: (r) => r.mobile1 || t("common.notProvided") },
+    { key: "nationality", header: t("common.nationality"), cell: (r) => r.nationality || t("common.notProvided") },
     { key: "propertyType", header: t("commercialListings.propertyType"), cell: (r) => r.propertyType ? t(`propertyType.${r.propertyType}`, { defaultValue: r.propertyType }) : t("common.notProvided"), sortable: true },
     { key: "rentAmount", header: t("commercialListings.rentAmount"), cell: (r) => r.rentAmount || t("common.notProvided"), sortable: true },
     { key: "paymentType", header: t("commercialListings.paymentType"), cell: (r) => r.paymentType || t("common.notProvided"), sortable: true },
@@ -724,6 +727,7 @@ function CommercialListingsPage() {
     { header: t("commercialListings.ownerName"), value: (r) => r.ownerName, width: 24 },
     { header: t("commercialListings.mobile1"), value: (r) => r.mobile1, width: 18, text: true },
     { header: t("commercialListings.mobile2"), value: (r) => r.mobile2, width: 18, text: true },
+    { header: t("common.nationality"), value: (r) => r.nationality, width: 14 },
     { header: t("commercialListings.deedNumber"), value: (r) => r.deedNumber, width: 18, text: true },
     { header: t("commercialListings.propertyType"), value: (r) => (r.propertyType ? t(`propertyType.${r.propertyType}`, { defaultValue: r.propertyType }) : ""), width: 16 },
     { header: t("commercialListings.roomsCount"), value: (r) => parseAmount(r.roomsCount), width: 10, numberFormat: "0" },
@@ -839,7 +843,7 @@ function CommercialListingsPage() {
     return items.filter((record) => {
       const qMatch = matchesTextOrPhoneQuery(
         [
-          record.ownerName, record.deedNumber, record.city, record.district, record.location, record.propertyType, record.propertyStatus, record.offerCode, record.mobile1, record.mobile2, record.listingType, record.listingCategory,
+          record.ownerName, record.deedNumber, record.city, record.district, record.location, record.propertyType, record.propertyStatus, record.offerCode, record.mobile1, record.mobile2, record.nationality, record.listingType, record.listingCategory,
           ...(record.brokerageContracts ?? []).flatMap((c) => [c.brokerageContract, c.licenseNumber]),
         ],
         [record.mobile1, record.mobile2],
@@ -973,6 +977,7 @@ function CommercialListingsPage() {
       listingCategory: src.listingCategory,
       mobile1: src.mobile1,
       mobile2: src.mobile2,
+      nationality: src.nationality,
       isOfficeListing: src.isOfficeListing,
       propertyType: "Apartment", // Default
       createdAt: new Date().toISOString(),
@@ -1838,6 +1843,16 @@ function CommercialListingDialog({
           <TextField id="ownerName" label={t("commercialListings.ownerName")} defaultValue={listing?.ownerName} readOnly={readOnly} />
           <PhoneField id="mobile1" label={t("commercialListings.mobile1")} defaultValue={listing?.mobile1} readOnly={readOnly} />
           <PhoneField id="mobile2" label={t("commercialListings.mobile2")} defaultValue={listing?.mobile2} readOnly={readOnly} />
+          <ComboboxField
+            id="nationality"
+            label={t("common.nationality")}
+            defaultValue={listing?.nationality ?? NATIONALITIES[0]}
+            readOnly={readOnly}
+            options={NATIONALITIES.map((n) => ({
+              value: n,
+              label: n,
+            }))}
+          />
         </div>
       </div>
 
