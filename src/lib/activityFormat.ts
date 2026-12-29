@@ -1,6 +1,13 @@
 import type { TFunction } from "i18next";
 import type { ActivityLogDetail, ActivityLogItem } from "@/lib/api";
-import { formatCurrency, formatDate, formatDateTime12h } from "@/lib/format";
+import {
+  addWorkDays,
+  formatCurrency,
+  formatDate,
+  formatDateTime12h,
+  todayWorkDate,
+  toWorkDateKey,
+} from "@/lib/format";
 
 const HIDDEN_FIELDS = new Set([
   "UpdatedAt",
@@ -482,19 +489,14 @@ export function formatDetailValue(
 }
 
 export function dayKey(iso: string): string {
-  const date = new Date(iso);
-  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+  return toWorkDateKey(iso);
 }
 
 export function dayLabel(iso: string, t: TFunction): string {
-  const date = new Date(iso);
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const startOfDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  const diffDays = Math.round((startOfToday.getTime() - startOfDate.getTime()) / 86_400_000);
-
-  if (diffDays === 0) return t("activityLog.today");
-  if (diffDays === 1) return t("activityLog.yesterday");
+  const key = dayKey(iso);
+  const todayKey = todayWorkDate();
+  if (key === todayKey) return t("activityLog.today");
+  if (key === addWorkDays(todayKey, -1)) return t("activityLog.yesterday");
   return formatDate(iso);
 }
 

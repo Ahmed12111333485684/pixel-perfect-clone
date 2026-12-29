@@ -899,6 +899,39 @@ export function fetchActivityLogs(params: ActivityLogQueryParams = {}) {
   });
 }
 
+export interface ActivityLogEmployeeSummary {
+  userId: number | null;
+  username: string;
+  userRole: string;
+  createdCount: number;
+  updatedCount: number;
+  deletedCount: number;
+  totalActions: number;
+  lastActiveAt: string | null;
+}
+
+export interface ActivityLogSummary {
+  totalActions: number;
+  activeEmployees: number;
+  averageActionsPerEmployee: number;
+  employees: ActivityLogEmployeeSummary[];
+}
+
+export type ActivityLogSummaryQueryParams = Omit<ActivityLogQueryParams, "page" | "pageSize">;
+
+export function fetchActivityLogSummary(params: ActivityLogSummaryQueryParams = {}) {
+  return api<ActivityLogSummary>("/activity-logs/summary", {
+    query: {
+      userId: params.userId,
+      objectType: params.objectType,
+      verb: params.verb,
+      from: params.from,
+      to: params.to,
+      search: params.search,
+    },
+  });
+}
+
 export function fetchActivityLogObjectTypes() {
   return api<string[]>("/activity-logs/object-types");
 }

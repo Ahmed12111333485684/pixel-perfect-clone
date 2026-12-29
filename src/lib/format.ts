@@ -44,10 +44,23 @@ export function leadStatusTone(s: LeadStatus) {
         : "warning";
 }
 
+const PLAIN_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})(?:[T ]00:00(?::00(?:\.\d+)?)?)?$/;
+
+function parseDateValue(d: string): Date {
+  const plain = PLAIN_DATE_PATTERN.exec(d);
+  if (plain) {
+    return new Date(Date.UTC(Number(plain[1]), Number(plain[2]) - 1, Number(plain[3]), 12));
+  }
+  return new Date(d);
+}
+
 export function formatDate(d?: string | null) {
   if (!d) return "—";
   try {
-    return new Date(d).toLocaleDateString(appLocale(), GREGORIAN_LATIN);
+    return parseDateValue(d).toLocaleDateString(appLocale(), {
+      ...GREGORIAN_LATIN,
+      timeZone: WORK_DATE_TIME_ZONE,
+    });
   } catch {
     return d;
   }
@@ -55,7 +68,10 @@ export function formatDate(d?: string | null) {
 export function formatDateTime(d?: string | null) {
   if (!d) return "—";
   try {
-    return new Date(d).toLocaleString(appLocale(), GREGORIAN_LATIN);
+    return parseDateValue(d).toLocaleString(appLocale(), {
+      ...GREGORIAN_LATIN,
+      timeZone: WORK_DATE_TIME_ZONE,
+    });
   } catch {
     return d;
   }
@@ -63,8 +79,9 @@ export function formatDateTime(d?: string | null) {
 export function formatDateTime12h(d?: string | null) {
   if (!d) return "—";
   try {
-    return new Date(d).toLocaleString(appLocale(), {
+    return parseDateValue(d).toLocaleString(appLocale(), {
       ...GREGORIAN_LATIN,
+      timeZone: WORK_DATE_TIME_ZONE,
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
@@ -107,7 +124,9 @@ export function todayLocal(): string {
 
 export const WORK_DATE_TIME_ZONE = "Asia/Riyadh";
 
-export function todayWorkDate(timeZone = WORK_DATE_TIME_ZONE): string {
+export function toWorkDateKey(value: string | Date, timeZone = WORK_DATE_TIME_ZONE): string {
+  const date = typeof value === "string" ? new Date(value) : value;
+  if (Number.isNaN(date.getTime())) return "";
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
     year: "numeric",
@@ -115,9 +134,13 @@ export function todayWorkDate(timeZone = WORK_DATE_TIME_ZONE): string {
     day: "2-digit",
     calendar: "gregory",
     numberingSystem: "latn",
-  }).formatToParts(new Date());
+  }).formatToParts(date);
   const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
   return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+export function todayWorkDate(timeZone = WORK_DATE_TIME_ZONE): string {
+  return toWorkDateKey(new Date(), timeZone);
 }
 
 export function addWorkDays(dateKey: string, days: number): string {

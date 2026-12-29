@@ -1,11 +1,12 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
   fetchActivityLogs,
   fetchActivityLogObjectTypes,
+  fetchActivityLogSummary,
   getStoredToken,
   type ActivityLogDetail,
   type ActivityLogItem,
@@ -25,8 +26,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, RotateCcw } from "lucide-react";
-import { formatDateTime12h } from "@/lib/format";
+import {
+  Activity,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  RotateCcw,
+  TrendingUp,
+  Users,
+} from "lucide-react";
+import { formatDateTime12h, formatNumber } from "@/lib/format";
 import {
   dayKey,
   dayLabel,
@@ -85,12 +95,32 @@ function ActivityLogPage() {
         userId: userId === "all" ? undefined : Number(userId),
         verb: verb === "all" ? undefined : verb,
         objectType: objectType === "all" ? undefined : objectType,
-        from: from ? `${from}T00:00:00.000Z` : undefined,
-        to: to ? `${to}T23:59:59.999Z` : undefined,
+        from: from || undefined,
+        to: to || undefined,
         search: search.trim() || undefined,
       }),
     enabled: isAdmin,
   });
+
+  const summary = useQuery({
+    queryKey: ["activity-logs-summary", userId, verb, objectType, from, to, search],
+    queryFn: () =>
+      fetchActivityLogSummary({
+        userId: userId === "all" ? undefined : Number(userId),
+        verb: verb === "all" ? undefined : verb,
+        objectType: objectType === "all" ? undefined : objectType,
+        from: from || undefined,
+        to: to || undefined,
+        search: search.trim() || undefined,
+      }),
+    enabled: isAdmin,
+  });
+
+  const filterByEmployee = (employeeUserId: number | null) => {
+    if (employeeUserId == null) return;
+    setUserId(String(employeeUserId));
+    setPage(1);
+  };
 
   const resetFilters = () => {
     setUserId("all");
@@ -240,6 +270,103 @@ function ActivityLogPage() {
         </div>
       </div>
 
+      <section className="mb-5 space-y-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="font-display text-lg font-semibold">
+            {t("activityLog.analyticsTitle")}
+          </h3>
+          <span className="text-xs text-muted-foreground">
+            {t("activityLog.analyticsSubtitle")}
+          </span>
+        </div>
+
+        {summary.isLoading ? (
+          <LoadingBlock />
+        ) : summary.error ? (
+          <ErrorBlock error={summary.error} message={(summary.error as Error)?.message} />
+        ) : summary.data ? (
+          <>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <SummaryCard
+                icon={<Activity className="h-5 w-5" />}
+                label={t("activityLog.totalActions")}
+                value={formatNumber(summary.data.totalActions)}
+                accent
+              />
+              <SummaryCard
+                icon={<Users className="h-5 w-5" />}
+                label={t("activityLog.activeEmployees")}
+                value={formatNumber(summary.data.activeEmployees)}
+              />
+              <SummaryCard
+                icon={<TrendingUp className="h-5 w-5" />}
+                label={t("activityLog.avgActionsPerEmployee")}
+                value={formatNumber(summary.data.averageActionsPerEmployee)}
+              />
+            </div>
+
+            <div className="overflow-hidden rounded-xl border border-border bg-card shadow-card">
+              <div className="border-b border-border px-4 py-3">
+                <h4 className="text-sm font-semibold">{t("activityLog.employeeBreakdown")}</h4>
+              </div>
+              <div className="overflow-x-auto">
+                <div className="min-w-[720px]">
+                  <div className="grid grid-cols-[minmax(0,1.6fr)_repeat(3,0.6fr)_0.7fr_minmax(0,1.4fr)] gap-3 border-b border-border bg-muted/40 px-4 py-2.5 text-xs font-medium text-muted-foreground">
+                    <div>{t("activityLog.employee")}</div>
+                    <div className="text-end">{t("activityLog.createdCount")}</div>
+                    <div className="text-end">{t("activityLog.updatedCount")}</div>
+                    <div className="text-end">{t("activityLog.deletedCount")}</div>
+                    <div className="text-end">{t("activityLog.totalColumn")}</div>
+                    <div className="text-end">{t("activityLog.lastActive")}</div>
+                  </div>
+                  {summary.data.employees.length === 0 ? (
+                    <div className="px-4 py-6 text-center text-sm text-muted-foreground">
+                      {t("activityLog.noActivityInPeriod")}
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-border">
+                      {summary.data.employees.map((employee) => {
+                        const filterable = employee.userId != null;
+                        return (
+                          <button
+                            key={`${employee.userId ?? "none"}-${employee.username}`}
+                            type="button"
+                            disabled={!filterable}
+                            title={filterable ? t("activityLog.filterByEmployee") : undefined}
+                            onClick={() => filterByEmployee(employee.userId)}
+                            className={`grid w-full grid-cols-[minmax(0,1.6fr)_repeat(3,0.6fr)_0.7fr_minmax(0,1.4fr)] items-center gap-3 px-4 py-3 text-start text-sm ${
+                              filterable ? "cursor-pointer hover:bg-muted/40" : "cursor-default"
+                            } ${employee.userId != null && String(employee.userId) === userId ? "bg-primary/5" : ""}`}
+                          >
+                            <div className="min-w-0">
+                              <div className="truncate font-medium">{employee.username}</div>
+                              <div className="truncate text-xs text-muted-foreground">
+                                {userRoleLabel(employee.userRole, t)}
+                              </div>
+                            </div>
+                            <div className="text-end tabular-nums">{employee.createdCount}</div>
+                            <div className="text-end tabular-nums">{employee.updatedCount}</div>
+                            <div className="text-end tabular-nums">{employee.deletedCount}</div>
+                            <div className="text-end font-semibold tabular-nums">
+                              {employee.totalActions}
+                            </div>
+                            <div className="text-end text-xs text-muted-foreground">
+                              {employee.lastActiveAt
+                                ? formatDateTime12h(employee.lastActiveAt)
+                                : "—"}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </>
+        ) : null}
+      </section>
+
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Button variant="outline" size="sm" onClick={resetFilters}>
@@ -360,6 +487,38 @@ function ActivityLogPage() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function SummaryCard({
+  icon,
+  label,
+  value,
+  accent,
+}: {
+  icon: ReactNode;
+  label: string;
+  value: string;
+  accent?: boolean;
+}) {
+  return (
+    <div
+      className={`rounded-2xl border border-border bg-card p-4 shadow-card ${accent ? "ring-1 ring-gold/20" : ""}`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <span
+          className={`grid h-10 w-10 place-items-center rounded-xl ${accent ? "bg-gold-gradient text-gold-foreground" : "bg-muted text-foreground/70"}`}
+        >
+          {icon}
+        </span>
+        <div className="text-end">
+          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">{label}</div>
+          <div className="mt-1 font-display text-xl font-semibold tabular-nums tracking-tight">
+            {value}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
