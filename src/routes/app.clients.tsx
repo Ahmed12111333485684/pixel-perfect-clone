@@ -1,4 +1,4 @@
-import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useRouterState, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -38,7 +38,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useUrlSearchState } from "@/lib/search";
-import { Phone, Search, User } from "lucide-react";
+import { Phone, Search, Plus, User } from "lucide-react";
 
 type ClientSort = "recent" | "name";
 type ClientKindFilter = "all" | "requests" | "listings" | "leads";
@@ -83,6 +83,7 @@ const KIND_META: {
 function ClientsPage() {
   const { t } = useTranslation();
   const auth = useAuth();
+  const navigate = useNavigate();
 
   const [urlState, setUrlState] = useUrlSearchState(Route, {
     q: "",
@@ -228,7 +229,26 @@ function ClientsPage() {
 
   return (
     <div>
-      <PageHeader title={t("clients.pageTitle")} subtitle={t("clients.pageSubtitle")} />
+      <PageHeader
+        title={t("clients.pageTitle")}
+        subtitle={t("clients.pageSubtitle")}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              onClick={() => navigate({ to: "/app/residential-seekers", search: { create: "true", source: "/app/clients" } })}
+            >
+              <Plus className="me-1 h-4 w-4" />
+              {t("clients.createSeeker")}
+            </Button>
+            <Button
+              onClick={() => navigate({ to: "/app/listings", search: { create: "true", source: "/app/clients" } })}
+            >
+              <Plus className="me-1 h-4 w-4" />
+              {t("clients.createListing")}
+            </Button>
+          </div>
+        }
+      />
 
       <div className="mb-4 rounded-xl border border-border bg-card p-4">
         <div className="flex flex-wrap items-end gap-3">
@@ -386,7 +406,7 @@ function ClientCard({
       </div>
       <div className="flex flex-wrap gap-1.5">
         {KIND_META.filter((meta) => client.counts[meta.key] > 0).map((meta) => (
-          <Badge key={meta.key} variant={meta.variant}>
+          <Badge key={meta.key} variant="outline">
             {groupLabel(meta.labelKey)} {client.counts[meta.key]}
           </Badge>
         ))}

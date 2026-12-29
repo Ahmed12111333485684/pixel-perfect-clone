@@ -1,5 +1,6 @@
 ﻿import { createFileRoute } from "@tanstack/react-router";
 import { Link } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -113,6 +114,12 @@ export const Route = createFileRoute("/app/residential-seekers")({
     page: typeof search.page === "number" && search.page > 0 ? search.page : 1,
     sortBy: typeof search.sortBy === "string" ? search.sortBy : "createdAt",
     sortDir: search.sortDir === "asc" ? "asc" : "desc",
+    create: typeof search.create === "string" ? search.create : "",
+    prefillFullName: typeof search.prefillFullName === "string" ? search.prefillFullName : "",
+    prefillMobile: typeof search.prefillMobile === "string" ? search.prefillMobile : "",
+    prefillMobile2:
+      typeof search.prefillMobile2 === "string" ? search.prefillMobile2 : "",
+    source: typeof search.source === "string" ? search.source : "",
   }),
   component: ResidentialSeekersPage,
 });
@@ -318,11 +325,18 @@ function ResidentialSeekersPage() {
   );
   const { q, minBudget, maxBudget, status, listingType, requestCategory, propertyType, roomCount, city, district, attention, employee, page, sortBy, sortDir } =
     urlState;
+  const { create: createFromClient, prefillFullName, prefillMobile, prefillMobile2, source: returnTo } =
+    Route.useSearch();
+  const returnToRef = useRef(returnTo);
+  if (createFromClient === "true" && returnTo) {
+    returnToRef.current = returnTo;
+  }
   const [pageSize, setPageSize] = usePageSize();
   const [exporting, setExporting] = useState(false);
   // --- debounced search ---
   const [inputQ, setInputQ] = useState(q);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autoOpenRef = useRef(false);
   useEffect(() => { setInputQ(q); }, [q]);
   const setInputQDebounced = (value: string) => {
     setInputQ(value);
@@ -330,6 +344,20 @@ function ResidentialSeekersPage() {
     debounceRef.current = setTimeout(() => setUrlState({ q: value, page: 1 }), 250);
   };
   // -------------------------
+  // Auto-open create dialog when navigated from clients page with ?create=true
+  useEffect(() => {
+    if (createFromClient !== "true" || autoOpenRef.current) return;
+    autoOpenRef.current = true;
+    setCreating(true);
+    // Clear create/prefill/source params so a refresh doesn't reopen the dialog
+    navigate({
+      search: (prev) => {
+        const { create: _, prefillFullName: _2, prefillMobile: _3, prefillMobile2: _4, source: _5, ...rest } = prev;
+        return rest;
+      },
+      replace: true,
+    });
+  }, [createFromClient]);
   const deferredInputQ = useDeferredValue(inputQ);
   const setStatus = (value: string) => setUrlState({ status: value, page: 1 });
   const setListingType = (value: string) => setUrlState({ listingType: value, page: 1 });
@@ -491,7 +519,7 @@ function ResidentialSeekersPage() {
   });
 
   const { selected: selectedId } = Route.useSearch();
-  const navigate = Route.useNavigate();
+  const navigate = useNavigate();
   const autoOpenedRef = useRef(false);
   useEffect(() => {
     if (!selectedId || autoOpenedRef.current || !seekers.data) return;
@@ -557,6 +585,9 @@ function ResidentialSeekersPage() {
         toast.error(`${t("common.documentsUploadFailed")}: ${failed.join(", ")}`);
       } else {
         toast.success(t("common.created"));
+      }
+      if (returnToRef.current) {
+        window.location.href = returnToRef.current;
       }
     } catch (error) {
       toast.error(getFriendlyErrorMessage(error, t));
@@ -1489,6 +1520,9 @@ function ResidentialSeekersPage() {
         onContributorSelected={() => setContributorToSelect(null)}
         onDocumentsDraftChange={setCreateDocumentDraft}
         isAdmin={isAdmin}
+        prefillFullName={prefillFullName}
+        prefillMobile={prefillMobile}
+        prefillMobile2={prefillMobile2}
       />
 
       <ResidentialSeekerDialog
@@ -1609,6 +1643,9 @@ function ResidentialSeekerDialog({
   onCopy,
   onDocumentsDraftChange,
   isAdmin,
+  prefillFullName = "",
+  prefillMobile = "",
+  prefillMobile2 = "",
 }: {
   open: boolean;
   onOpenChange: (value: boolean) => void;
@@ -1633,6 +1670,9 @@ function ResidentialSeekerDialog({
   onCopy?: (seeker: ResidentialSeeker) => void;
   onDocumentsDraftChange?: (files: File[]) => void;
   isAdmin: boolean;
+  prefillFullName?: string;
+  prefillMobile?: string;
+  prefillMobile2?: string;
 }) {
   const { t } = useTranslation();
   const [sourceChannelValue, setSourceChannelValue] = useState<string[]>(
@@ -1822,7 +1862,7 @@ function ResidentialSeekerDialog({
           <TextField
             id="fullName"
             label={t("residentialSeekers.fullName")}
-            defaultValue={seeker?.fullName}
+            defaultValue={seeker?.fullName ?? prefillFullName}
             readOnly={readOnly}
           />
           <TextField
@@ -1836,13 +1876,13 @@ function ResidentialSeekerDialog({
           <PhoneField
             id="mobile"
             label={t("common.mobileNumber")}
-            defaultValue={seeker?.mobile}
+            defaultValue={seeker?.mobile ?? prefillMobile}
             readOnly={readOnly}
           />
           <PhoneField
             id="mobile2"
             label={t("common.secondMobileNumber")}
-            defaultValue={seeker?.mobile2}
+            defaultValue={seeker?.mobile2 ?? prefillMobile2}
             readOnly={readOnly}
           />
           <ComboboxField

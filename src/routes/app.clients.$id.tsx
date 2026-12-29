@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -25,7 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CopyNumber } from "@/components/CopyNumber";
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
-import { ArrowLeft, ChevronDown, Search, User } from "lucide-react";
+import { ArrowLeft, ChevronDown, Plus, Search, User } from "lucide-react";
 import { formatDate, leadStatusTone } from "@/lib/format";
 import { matchesTextOrPhoneQuery, useUrlSearchState } from "@/lib/search";
 
@@ -150,6 +150,7 @@ function ClientDetailPage() {
   const { t } = useTranslation();
   const auth = useAuth();
   const { id } = Route.useParams();
+  const navigate = useNavigate();
 
   const hasAccess = auth.hasRole("Admin") || auth.user?.screenPermissions.includes("/app/clients");
   const { clients, loading, error } = useClientData(hasAccess);
@@ -291,28 +292,64 @@ function ClientDetailPage() {
           </div>
           <div className="flex flex-wrap gap-1.5">
             {searchedCounts.seeker > 0 && (
-              <Badge>
+              <Badge variant="outline">
                 {t("clients.kindSeekers")} {searchedCounts.seeker}
               </Badge>
             )}
             {searchedCounts.listing > 0 && (
-              <Badge>
+              <Badge variant="outline">
                 {t("clients.kindListings")} {searchedCounts.listing}
               </Badge>
             )}
             {searchedCounts.lead > 0 && (
-              <Badge>
+              <Badge variant="outline">
                 {t("clients.kindLeads")} {searchedCounts.lead}
               </Badge>
             )}
             {searchedCounts.request > 0 && (
-              <Badge>
+              <Badge variant="outline">
                 {t("clients.kindRequests")} {searchedCounts.request}
               </Badge>
             )}
+            <div className="flex flex-wrap gap-1 px-2 border-l border-border ml-2">
+              <Button
+                onClick={() =>
+                  navigate({
+                    to: "/app/residential-seekers",
+                    search: {
+                      create: "true",
+                      source: `/app/clients/${id}`,
+                      prefillFullName: client.name,
+                      prefillMobile: client.phones[1] ?? "",
+                      prefillMobile2: client.phones[0] ?? "",
+                    },
+                  })
+                }
+              >
+                <Plus className="me-1 h-4 w-4" />
+                {t("clients.createSeeker")}
+              </Button>
+              <Button
+                onClick={() =>
+                  navigate({
+                    to: "/app/listings",
+                    search: {
+                      create: "true",
+                      source: `/app/clients/${id}`,
+                      prefillOwnerName: client.name,
+                      prefillMobile1: client.phones[1] ?? "",
+                      prefillMobile2: client.phones[0] ?? "",
+                    },
+                  })
+                }
+              >
+                <Plus className="me-1 h-4 w-4" />
+                {t("clients.createListing")}
+              </Button>
+            </div>
           </div>
         </div>
-      </div>
+        </div>
 
       <div className="mt-4 space-y-3 rounded-xl border border-border bg-card p-4">
         <div className="min-w-[220px] sm:max-w-sm">

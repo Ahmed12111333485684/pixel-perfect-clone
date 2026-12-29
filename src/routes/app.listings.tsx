@@ -1,4 +1,4 @@
-﻿import { Link, createFileRoute } from "@tanstack/react-router";
+﻿import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -62,6 +62,11 @@ export const Route = createFileRoute("/app/listings")({
     page: typeof search.page === "number" && search.page > 0 ? search.page : 1,
     sortBy: typeof search.sortBy === "string" ? search.sortBy : "createdAt",
     sortDir: search.sortDir === "asc" ? "asc" : "desc",
+    create: typeof search.create === "string" ? search.create : "",
+    prefillOwnerName: typeof search.prefillOwnerName === "string" ? search.prefillOwnerName : "",
+    prefillMobile1: typeof search.prefillMobile1 === "string" ? search.prefillMobile1 : "",
+    prefillMobile2: typeof search.prefillMobile2 === "string" ? search.prefillMobile2 : "",
+    source: typeof search.source === "string" ? search.source : "",
   }),
   component: CommercialListingsPage,
 });
@@ -453,6 +458,7 @@ function CommercialListingsPage() {
   const [createDocumentDraft, setCreateDocumentDraft] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [deletingRecord, setDeletingRecord] = useState(false);
+  const autoOpenRef = useRef(false);
   const [viewMode, setViewMode] = useViewMode("listings", auth.user?.username);
   const [lightboxImages, setLightboxImages] = useState<{ src: string; alt: string; mimeType?: string }[]>([]);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
@@ -539,8 +545,12 @@ function CommercialListingsPage() {
   const users = useQuery({ queryKey: ["users", "lookup"], queryFn: () => api<UserDto[]>("/users/lookup"), enabled: hasAccess });
   const amenities = useQuery({ queryKey: ["amenities"], queryFn: () => api<Amenity[]>("/amenities"), enabled: hasAccess });
 
-  const { selected: selectedId } = Route.useSearch();
-  const navigate = Route.useNavigate();
+  const { selected: selectedId, create: createFromClient, prefillOwnerName, prefillMobile1, prefillMobile2, source: returnTo } = Route.useSearch();
+  const returnToRef = useRef(returnTo);
+  if (createFromClient === "true" && returnTo) {
+    returnToRef.current = returnTo;
+  }
+  const navigate = useNavigate();
   const autoOpenedRef = useRef(false);
   useEffect(() => {
     if (!selectedId || autoOpenedRef.current || !listings.data) return;
@@ -554,6 +564,20 @@ function CommercialListingsPage() {
       });
     }
   }, [selectedId, listings.data, navigate]);
+
+  // Auto-open create dialog when navigated from clients page with ?create=true
+  useEffect(() => {
+    if (createFromClient !== "true" || autoOpenRef.current) return;
+    autoOpenRef.current = true;
+    setCreating(true);
+    navigate({
+      search: (prev) => {
+        const { create: _, prefillOwnerName: _2, prefillMobile1: _3, prefillMobile2: _4, source: _5, ...rest } = prev;
+        return rest;
+      },
+      replace: true,
+    });
+  }, [createFromClient, navigate]);
 
   const handleReset = () => {
     setInputQ("");
@@ -601,6 +625,9 @@ function CommercialListingsPage() {
         toast.error(`${t("common.attachmentsUploadFailed")}: ${failed.join(", ")}`);
       } else {
         toast.success(t("common.created"));
+      }
+      if (returnToRef.current) {
+        window.location.href = returnToRef.current;
       }
     } catch (error) {
       if (error instanceof ApiError) {
@@ -1507,6 +1534,9 @@ function CommercialListingsPage() {
         onCreateImagesDraftChange={setCreateImageDraft}
         onCreateDocumentsDraftChange={setCreateDocumentDraft}
         onAddPartner={() => setPartnerDialogOpen(true)}
+        prefillOwnerName={prefillOwnerName}
+        prefillMobile1={prefillMobile1}
+        prefillMobile2={prefillMobile2}
       />
 
       <CommercialListingDialog
@@ -1614,6 +1644,9 @@ function CommercialListingDialog({
   isUnit,
   onImageZoom,
   onAddPartner,
+  prefillOwnerName = "",
+  prefillMobile1 = "",
+  prefillMobile2 = "",
 }: {
   open: boolean;
   onOpenChange: (value: boolean) => void;
@@ -1635,6 +1668,9 @@ function CommercialListingDialog({
   isUnit?: boolean;
   onImageZoom?: (index: number) => void;
   onAddPartner?: () => void;
+  prefillOwnerName?: string;
+  prefillMobile1?: string;
+  prefillMobile2?: string;
 }) {
   const { t } = useTranslation();
   const dialogAuth = useAuth();
@@ -1942,9 +1978,9 @@ function CommercialListingDialog({
             </Select>
             <input type="hidden" name="dealThrough" value={dealThrough} />
           </div>
-          <TextField id="ownerName" label={t("commercialListings.ownerName")} defaultValue={listing?.ownerName} readOnly={readOnly} />
-          <PhoneField id="mobile1" label={t("commercialListings.mobile1")} defaultValue={listing?.mobile1} readOnly={readOnly} />
-          <PhoneField id="mobile2" label={t("commercialListings.mobile2")} defaultValue={listing?.mobile2} readOnly={readOnly} />
+          <TextField id="ownerName" label={t("commercialListings.ownerName")} defaultValue={listing?.ownerName ?? prefillOwnerName} readOnly={readOnly} />
+          <PhoneField id="mobile1" label={t("commercialListings.mobile1")} defaultValue={listing?.mobile1 ?? prefillMobile1} readOnly={readOnly} />
+          <PhoneField id="mobile2" label={t("commercialListings.mobile2")} defaultValue={listing?.mobile2 ?? prefillMobile2} readOnly={readOnly} />
           <ComboboxField
             id="nationality"
             label={t("common.nationality")}
