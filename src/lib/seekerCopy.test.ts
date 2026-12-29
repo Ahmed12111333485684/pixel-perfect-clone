@@ -1,91 +1,92 @@
 import { describe, expect, it } from "vitest";
 import { buildSeekerCopyText } from "./seekerCopy";
 
+const FOOTER = ["✴️ مكتب نور الاستشارة ✴️", "📞 0580604454", "خدمة عملاء"];
+
 describe("buildSeekerCopyText", () => {
-  it("formats seeker fields in the required order", () => {
+  it("formats a sale request in the client template", () => {
     const text = buildSeekerCopyText({
-      district: ["حي شظاة", "حي الخالدية"],
+      district: ["السيح", "المغيسلة", "الجرف"],
+      preferredLocation: "بالقرب من الحرم الشريف",
       requestCategory: "سكني",
-      requestDescription: "شقة قريبة من الحرم",
-      fullName: "ميزر الرباعي",
-      contributorName: "مكتب الأمانة",
-      contributorCategory: "مكتب عقاري",
-      mobile: "+966 532842495",
-      mobile2: "+966 500000000",
+      propertyType: "شقة",
+      listingType: "Sale",
+      maxBudget: "250000",
       serialNumber: "R-5965",
     });
 
     expect(text).toBe(
       [
-        "الأحياء: حي شظاة، حي الخالدية",
-        "الغرض: سكني",
-        "التفاصيل: شقة قريبة من الحرم",
-        "الاسم: ميزر الرباعي",
-        "المساهم: مكتب الأمانة - مكتب عقاري",
-        "رقم الجوال: +966 532842495",
-        "رقم الطلب: R-5965",
+        "طلب شراء عقار رقم: R-5965",
+        "☀️ نوع الطلب: شراء",
+        "☀️ نوع العقار المطلوب: شقة (سكني)",
+        "☀️ الأحياء المطلوبة: السيح / المغيسلة / الجرف (بالقرب من الحرم الشريف)",
+        "☀️ الميزانية المرصودة: 250,000 ريال",
+        ...FOOTER,
       ].join("\n"),
     );
   });
 
-  it("falls back to mobile2 when mobile is empty", () => {
+  it("uses preferred location when districts are empty for a rental request", () => {
     const text = buildSeekerCopyText({
       district: [],
+      preferredLocation: "قريب من المسجد النبوي",
       requestCategory: "تجاري",
-      requestDescription: null,
-      fullName: "خالد",
-      contributorName: null,
-      contributorCategory: null,
-      mobile: "  ",
-      mobile2: "+966 500000000",
-      serialNumber: "R-1",
+      propertyType: "Office",
+      listingType: "Rental",
+      maxBudget: "1,500.5",
+      serialNumber: "R-2",
     });
 
-    expect(text).toContain("رقم الجوال: +966 500000000");
+    expect(text).toBe(
+      [
+        "طلب إيجار عقار رقم: R-2",
+        "☀️ نوع الطلب: إيجار",
+        "☀️ نوع العقار المطلوب: مكتب (تجاري)",
+        "☀️ الأحياء المطلوبة: قريب من المسجد النبوي",
+        "☀️ الميزانية المرصودة: 1,500.5 ريال",
+        ...FOOTER,
+      ].join("\n"),
+    );
   });
 
-  it("normalizes English request categories to Arabic", () => {
+  it("normalizes legacy Arabic listing values", () => {
     const base = {
-      district: null,
-      requestDescription: null,
-      fullName: null,
-      contributorName: null,
-      contributorCategory: null,
-      mobile: null,
-      mobile2: null,
+      district: [],
+      preferredLocation: null,
+      requestCategory: null,
+      propertyType: null,
+      maxBudget: null,
       serialNumber: null,
     };
 
-    expect(buildSeekerCopyText({ ...base, requestCategory: "Residential" })).toContain(
-      "الغرض: سكني",
+    expect(buildSeekerCopyText({ ...base, listingType: "بيع" })).toContain(
+      "☀️ نوع الطلب: شراء",
     );
-    expect(buildSeekerCopyText({ ...base, requestCategory: "Commercial" })).toContain(
-      "الغرض: تجاري",
+    expect(buildSeekerCopyText({ ...base, listingType: "ايجار" })).toContain(
+      "☀️ نوع الطلب: إيجار",
     );
   });
 
-  it("keeps empty labels when values are missing", () => {
+  it("keeps empty labels and the fixed footer when values are missing", () => {
     const text = buildSeekerCopyText({
       district: [],
+      preferredLocation: null,
       requestCategory: null,
-      requestDescription: null,
-      fullName: null,
-      contributorName: null,
-      contributorCategory: null,
-      mobile: null,
-      mobile2: null,
+      propertyType: null,
+      listingType: null,
+      maxBudget: null,
       serialNumber: null,
     });
 
     expect(text).toBe(
       [
-        "الأحياء:",
-        "الغرض:",
-        "التفاصيل:",
-        "الاسم:",
-        "المساهم:",
-        "رقم الجوال:",
-        "رقم الطلب:",
+        "طلب عقار رقم:",
+        "☀️ نوع الطلب:",
+        "☀️ نوع العقار المطلوب:",
+        "☀️ الأحياء المطلوبة:",
+        "☀️ الميزانية المرصودة:",
+        ...FOOTER,
       ].join("\n"),
     );
   });
