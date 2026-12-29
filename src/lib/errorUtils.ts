@@ -165,6 +165,13 @@ export function getFriendlyErrorMessage(err: unknown, t?: TranslateFn): string {
           return translate("error.dbUpdate", { defaultValue: "تعذر حفظ البيانات. يرجى التأكد من عدم وجود بيانات مكررة أو خاطئة." });
         case "ERR_INVALID_OPERATION":
           if (err.message) {
+            const unknownScreen = err.message.match(/^Unknown screen permission\s+'([^']+)'/i);
+            if (unknownScreen) {
+              return translate("error.unknownScreenPermission", {
+                path: unknownScreen[1],
+                defaultValue: `This screen permission is not recognized by the server: ${unknownScreen[1]}. Please update the server and try again.`,
+              });
+            }
             const mapped = mapInvalidOperationMessage(err.message);
             if (mapped) return mapped;
             if (containsArabic(err.message)) return err.message;
