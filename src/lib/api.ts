@@ -654,6 +654,7 @@ export interface PublicListing {
   images?: PublicListingImage[];
   createdAt: string;
   updatedAt?: string | null;
+  viewCount?: number;
 }
 
 export interface PublicListingImage {
@@ -1162,6 +1163,92 @@ export async function fetchPublicListing(id: number, token?: string | null): Pro
     if (!found) throw err;
     return found;
   }
+}
+
+/**
+ * View tracking for public listings.
+ *
+ * A listing view is counted once per listing per browser session with a
+ * 10-minute dedup window stored in sessionStorage. Rapid reloads or clicking
+ * back and forth between the list and detail page will not inflate the count.
+ */
+const VIEW_TTL_MS = 10 * 60 * 1000; // 10 minutes
+
+/**
+ * In-memory dedup set (additional layer beyond sessionStorage).
+ * Prevents double-counting within the same page session even if
+ * sessionStorage is somehow cleared or unavailable.
+ */
+const recentlyViewed = new Set<number>();
+
+/**
+ * In-flight promise dedup map. Prevents concurrent calls to
+ * incrementListingView for the same listing ID from both passing
+ * the dedup check before either one marks the listing as viewed.
+ */
+const inFlightViews = new Map<number, Promise<void>>();
+
+function viewKey(listingId: number): string {
+  return `viewed_listing_${listingId}`;
+}
+
+/**
+ * Returns true if the listing was already viewed within the TTL window.
+ */
+export function hasViewedListingRecently(listingId: number): boolean {
+  // In-memory check first (fastest, covers same-page remounts)
+  if (recentlyViewed.has(listingId)) return true;
+
+  // sessionStorage check (persists across page reloads within same tab)
+  if (typeof sessionStorage === "undefined") return false;
+  const raw = sessionStorage.getItem(viewKey(listingId));
+  if (!raw) return false;
+  try {
+    const { ts } = JSON.parse(raw);
+    return Date.now() - ts < VIEW_TTL_MS;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Marks a listing as viewed in sessionStorage so subsequent views within the
+ * TTL window are skipped.
+ */
+export function markListingViewed(listingId: number): void {
+  recentlyViewed.add(listingId);
+  if (typeof sessionStorage === "undefined") return;
+  try {
+    sessionStorage.setItem(viewKey(listingId), JSON.stringify({ ts: Date.now() }));
+  } catch {
+    // sessionStorage may be unavailable in private mode; ignore.
+  }
+}
+
+/**
+ * Increments the view counter for a public listing. Safe to call multiple
+ * times - sessionStorage dedup ensures a single view per listing per session
+ * within the 10-minute window.
+ */
+export async function incrementListingView(listingId: number): Promise<void> {
+  const existing = inFlightViews.get(listingId);
+  if (existing) return existing;
+
+  if (hasViewedListingRecently(listingId)) return;
+
+  // Mark FIRST so concurrent calls can't both pass the check above.
+  markListingViewed(listingId);
+
+  const promise = (async () => {
+    try {
+      await api(`/public/listings/${listingId}/views`, { method: "POST", anonymous: true });
+    } catch {
+      // View tracking failures must never break the page - swallow silently.
+    }
+    inFlightViews.delete(listingId);
+  })();
+  inFlightViews.set(listingId, promise);
+  return promise;
 }
 
 export interface ResolvedCoordinates {

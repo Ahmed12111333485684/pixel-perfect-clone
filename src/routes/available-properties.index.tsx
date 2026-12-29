@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { api, resolveApiAssetUrl, type PublicListing } from "@/lib/api";
+import { api, incrementListingView, resolveApiAssetUrl, type PublicListing } from "@/lib/api";
 import { BrandLogo } from "@/components/BrandLogo";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { Button } from "@/components/ui/button";
@@ -33,6 +33,7 @@ import {
   Layers,
   DoorOpen,
   CalendarDays,
+  Eye,
 } from "lucide-react";
 import { RiyalIcon } from "@/components/icons/RiyalIcon";
 import { Input } from "@/components/ui/input";
@@ -647,7 +648,7 @@ function AvailablePropertiesPage() {
 }
 
 function ListingCard({ listing }: { listing: PublicListing }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const images = (listing.images?.length ? listing.images : [])
     .slice()
@@ -753,6 +754,18 @@ function ListingCard({ listing }: { listing: PublicListing }) {
               <div className="flex items-center gap-2 text-xs uppercase tracking-wide text-muted-foreground">
                 <Tag className="h-3.5 w-3.5" />
                 {listing.offerCode || `#${listing.id}`}
+                {listing.viewCount != null && (
+                  <>
+                    <span className="text-muted-foreground/60">•</span>
+                    <span className="flex items-center gap-1 font-normal normal-case tracking-normal">
+                      <Eye className="h-4 w-4" />
+                      <span className="tabular-nums text-sm font-semibold text-foreground/90">
+                        {listing.viewCount.toLocaleString(i18n.language === "ar" ? "ar-SA" : "en-US")}
+                      </span>
+                      <span className="text-sm">{t("common.views", { defaultValue: "views" })}</span>
+                    </span>
+                  </>
+                )}
               </div>
               <h2 className="mt-1 text-xl font-semibold hover:text-gold transition">
                 <Link

@@ -1,9 +1,14 @@
 import { createFileRoute, Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { fetchPublicListing, resolveApiAssetUrl, type PublicListing } from "@/lib/api";
+import {
+  fetchPublicListing,
+  incrementListingView,
+  resolveApiAssetUrl,
+  type PublicListing,
+} from "@/lib/api";
 import { BrandLogo } from "@/components/BrandLogo";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { Button } from "@/components/ui/button";
@@ -33,6 +38,7 @@ import {
   MessageCircle,
   ExternalLink,
   Phone,
+  Eye,
 } from "lucide-react";
 import { RiyalIcon } from "@/components/icons/RiyalIcon";
 import { ListingLocationMap } from "@/components/ListingLocationMap";
@@ -132,6 +138,15 @@ function AvailablePropertyDetailPage() {
     .slice()
     .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
   const activeImage = images[activeIndex] ?? images[0];
+
+  // Increment the view counter when the detail page mounts (once per session,
+  // 10-minute dedup window handled by incrementListingView).
+  const mountedRef = useRef(false);
+  useEffect(() => {
+    if (mountedRef.current || isNaN(numericId)) return;
+    mountedRef.current = true;
+    incrementListingView(numericId);
+  }, [numericId]);
 
   const handleShare = async () => {
     if (typeof window === "undefined") return;
@@ -532,6 +547,15 @@ function AvailablePropertyDetailPage() {
                 <h3 className="text-xl font-bold text-foreground mt-0.5">
                   {listing.offerCode || `#${listing.id}`}
                 </h3>
+                {listing.viewCount != null && (
+                  <div className="mt-2.5 inline-flex items-center gap-2 rounded-full bg-muted/60 px-3 py-1.5 text-sm font-medium text-muted-foreground">
+                    <Eye className="h-4 w-4" />
+                    <span className="tabular-nums text-base font-bold leading-none text-foreground">
+                      {listing.viewCount.toLocaleString(i18n.language === "ar" ? "ar-SA" : "en-US")}
+                    </span>
+                    {t("common.views", { defaultValue: "views" })}
+                  </div>
+                )}
               </div>
 
               <div className="space-y-3 pt-2 border-t border-border">
