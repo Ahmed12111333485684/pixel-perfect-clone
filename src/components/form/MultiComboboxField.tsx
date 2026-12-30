@@ -29,6 +29,7 @@ type Option = {
 type Props = {
     id: string;
     label: string;
+    labelAction?: React.ReactNode;
     options: Option[];
     value?: string[];
     defaultValue?: string | string[] | null;
@@ -50,6 +51,7 @@ function parseDefault(value: string | string[] | null | undefined): string[] {
 export function MultiComboboxField({
     id,
     label,
+    labelAction,
     options,
     value: controlledValue,
     defaultValue,
@@ -82,7 +84,10 @@ export function MultiComboboxField({
 
     return (
         <div className="space-y-2">
-            <Label htmlFor={id}>{label}</Label>
+            <div className="flex items-center justify-between gap-2">
+                <Label htmlFor={id}>{label}</Label>
+                {labelAction}
+            </div>
 
             <input type="hidden" name={id} value={JSON.stringify(value)} />
 

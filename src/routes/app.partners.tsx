@@ -21,8 +21,14 @@ import { FormDialog, ConfirmDialog } from "@/components/FormDialog";
 import { MediaPreview } from "@/components/MediaPreview";
 import { MediaLightbox } from "@/components/MediaLightbox";
 import { PartnerDialog, FormField } from "@/components/partners/PartnerDialog";
-import { ContributorsPanel } from "@/components/contributors/ContributorsPanel";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CONTRIBUTOR_CATEGORIES } from "@/lib/contributors";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { ImagePlus, KeyRound, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/format";
@@ -36,7 +42,6 @@ function PartnersPage() {
   const { t } = useTranslation();
   const auth = useAuth();
   const qc = useQueryClient();
-  const [activeTab, setActiveTab] = useState<"partners" | "contributors">("partners");
 
   const list = useQuery({
     queryKey: ["partners"],
@@ -49,6 +54,8 @@ function PartnersPage() {
   const [deleting, setDeleting] = useState<Partner | null>(null);
   const [accountFor, setAccountFor] = useState<Partner | null>(null);
   const [search, setSearch] = useState("");
+  const [contributorFilter, setContributorFilter] = useState<"all" | "partners" | "contributors">("all");
+  const [contributorRoleFilter, setContributorRoleFilter] = useState<string>("all");
   const [sortBy, setSortBy] = useState<string>("created");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [lightboxImages, setLightboxImages] = useState<{ src: string; alt: string }[]>([]);
@@ -81,6 +88,9 @@ function PartnersPage() {
       notes?: string;
       partnerType?: string;
       companyName?: string;
+      isContributor?: boolean;
+      contributorCategory?: string;
+      activity?: string;
       photos?: File[] | null;
       removePhotoUrls?: string[] | null;
     }) => {
@@ -96,6 +106,10 @@ function PartnersPage() {
       if (vals.notes) formData.append("notes", vals.notes);
       if (vals.partnerType) formData.append("partnerType", vals.partnerType);
       if (vals.companyName) formData.append("companyName", vals.companyName);
+      formData.append("isContributor", String(!!vals.isContributor));
+      if (vals.contributorCategory)
+        formData.append("contributorCategory", vals.contributorCategory);
+      if (vals.activity) formData.append("activity", vals.activity);
       for (const photo of vals.photos ?? []) formData.append("photos", photo);
 
       if (vals.id) {
@@ -109,6 +123,7 @@ function PartnersPage() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["partners"] });
+      qc.invalidateQueries({ queryKey: ["contributors"] });
       toast.success(t("common.success"));
       setEditing(null);
       setCreating(false);
@@ -120,6 +135,7 @@ function PartnersPage() {
     mutationFn: (id: string) => deletePartner(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["partners"] });
+      qc.invalidateQueries({ queryKey: ["contributors"] });
       toast.success(t("common.deleted"));
       setDeleting(null);
     },
@@ -234,6 +250,16 @@ function PartnersPage() {
       );
     }
 
+    if (contributorFilter === "contributors") {
+      result = result.filter(
+        (p) =>
+          p.isContributor &&
+          (contributorRoleFilter === "all" || p.contributorCategory === contributorRoleFilter),
+      );
+    } else if (contributorFilter === "partners") {
+      result = result.filter((p) => !p.isContributor);
+    }
+
     result = [...result].sort((a, b) => {
       let cmp = 0;
       if (sortBy === "created") {
@@ -257,7 +283,7 @@ function PartnersPage() {
     });
 
     return result;
-  }, [list.data, search, sortBy, sortDir]);
+  }, [list.data, search, contributorFilter, contributorRoleFilter, sortBy, sortDir]);
 
   if (!auth.hasRole("Admin")) {
     return (
@@ -272,91 +298,104 @@ function PartnersPage() {
       <PageHeader
         title={t("nav.partners")}
         actions={
-          activeTab === "partners" ? (
-            <Button onClick={() => setCreating(true)}>
-              <Plus className="me-1 h-4 w-4" /> {t("common.add")}
-            </Button>
-          ) : undefined
+          <Button onClick={() => setCreating(true)}>
+            <Plus className="me-1 h-4 w-4" /> {t("common.add")}
+          </Button>
         }
       />
 
-      <Tabs
-        value={activeTab}
-        onValueChange={(value) => setActiveTab(value as "partners" | "contributors")}
-      >
-        <TabsList className="mb-4">
-          <TabsTrigger value="partners">{t("contributors.tabPartners")}</TabsTrigger>
-          <TabsTrigger value="contributors">{t("contributors.tabContributors")}</TabsTrigger>
-        </TabsList>
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <Input
+          placeholder={t("common.search")}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="max-w-sm"
+        />
+        <Select
+          value={contributorFilter}
+          onValueChange={(value) => {
+            setContributorFilter(value as "all" | "partners" | "contributors");
+            setContributorRoleFilter("all");
+          }}
+        >
+          <SelectTrigger className="w-[160px]" aria-label={t("contributors.filterLabel")}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{t("common.all")}</SelectItem>
+            <SelectItem value="partners">{t("contributors.filterPartners")}</SelectItem>
+            <SelectItem value="contributors">{t("contributors.filterContributors")}</SelectItem>
+          </SelectContent>
+        </Select>
+        {contributorFilter === "contributors" && (
+          <Select value={contributorRoleFilter} onValueChange={setContributorRoleFilter}>
+            <SelectTrigger className="w-[200px]" aria-label={t("contributors.category")}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t("contributors.allRoles")}</SelectItem>
+              {CONTRIBUTOR_CATEGORIES.map((item) => (
+                <SelectItem key={item} value={item}>
+                  {item}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+      </div>
 
-        <TabsContent value="partners">
-          <div className="mb-4">
-            <Input
-              placeholder={t("common.search")}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="max-w-sm"
-            />
-          </div>
+      <DataTable
+        columns={cols}
+        rows={filtered}
+        loading={list.isLoading}
+        error={list.error}
+        rowKey={(r) => r.id}
+        onRowClick={(r) => setEditing(r)}
+        onEdit={(r) => setEditing(r)}
+        onDelete={(r) => setDeleting(r)}
+        sortKey={sortBy}
+        sortDir={sortDir}
+        onSort={handleSort}
+      />
 
-          <DataTable
-            columns={cols}
-            rows={filtered}
-            loading={list.isLoading}
-            error={list.error}
-            rowKey={(r) => r.id}
-            onRowClick={(r) => setEditing(r)}
-            onEdit={(r) => setEditing(r)}
-            onDelete={(r) => setDeleting(r)}
-            sortKey={sortBy}
-            sortDir={sortDir}
-            onSort={handleSort}
-          />
+      <PartnerDialog
+        open={creating || !!editing}
+        onOpenChange={(v) => {
+          if (!v) {
+            setCreating(false);
+            setEditing(null);
+          }
+        }}
+        partner={editing}
+        submitting={upsert.isPending}
+        onSubmit={(vals) => upsert.mutate({ ...vals, id: editing?.id })}
+      />
 
-          <PartnerDialog
-            open={creating || !!editing}
-            onOpenChange={(v) => {
-              if (!v) {
-                setCreating(false);
-                setEditing(null);
-              }
-            }}
-            partner={editing}
-            submitting={upsert.isPending}
-            onSubmit={(vals) => upsert.mutate({ ...vals, id: editing?.id })}
-          />
+      {/* Lightbox */}
+      {lightboxIndex !== null && lightboxImages.length > 0 && (
+        <MediaLightbox
+          images={lightboxImages}
+          index={lightboxIndex}
+          onClose={() => setLightboxIndex(null)}
+          onChange={setLightboxIndex}
+        />
+      )}
 
-          {/* Lightbox */}
-          {lightboxIndex !== null && lightboxImages.length > 0 && (
-            <MediaLightbox
-              images={lightboxImages}
-              index={lightboxIndex}
-              onClose={() => setLightboxIndex(null)}
-              onChange={setLightboxIndex}
-            />
-          )}
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(v) => !v && setDeleting(null)}
+        title={`${t("common.delete")}: ${deleting?.fullName ?? ""}`}
+        destructive
+        loading={del.isPending}
+        onConfirm={() => deleting && del.mutate(deleting.id)}
+      />
 
-          <ConfirmDialog
-            open={!!deleting}
-            onOpenChange={(v) => !v && setDeleting(null)}
-            title={`${t("common.delete")}: ${deleting?.fullName ?? ""}`}
-            destructive
-            loading={del.isPending}
-            onConfirm={() => deleting && del.mutate(deleting.id)}
-          />
-
-          <PartnerAccountDialog
-            partner={accountFor}
-            onOpenChange={(v) => !v && setAccountFor(null)}
-            submitting={createAccount.isPending}
-            onSubmit={(vals) => accountFor && createAccount.mutate({ id: accountFor.id, ...vals })}
-          />
-        </TabsContent>
-
-        <TabsContent value="contributors">
-          <ContributorsPanel />
-        </TabsContent>
-      </Tabs>
+      <PartnerAccountDialog
+        partner={accountFor}
+        onOpenChange={(v) => !v && setAccountFor(null)}
+        submitting={createAccount.isPending}
+        onSubmit={(vals) => accountFor && createAccount.mutate({ id: accountFor.id, ...vals })}
+      />
     </div>
   );
 }

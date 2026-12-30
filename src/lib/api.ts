@@ -192,6 +192,9 @@ export interface Partner {
   notes?: string | null;
   partnerType?: string | null;
   companyName?: string | null;
+  isContributor?: boolean;
+  contributorCategory?: string | null;
+  activity?: string | null;
   userId?: number | null;
   createdAt: string;
 }
@@ -978,7 +981,7 @@ export function fetchPartner(id: string) {
 export function createPartner(input: FormData) {
   const formData = new FormData();
   input.forEach((value, key) => formData.append(key, value));
-  return api("/api/partners", { method: "POST", formData });
+  return api<Partner>("/api/partners", { method: "POST", formData });
 }
 
 export function updatePartner(id: string, input: FormData) {

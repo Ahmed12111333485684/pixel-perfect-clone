@@ -251,7 +251,7 @@ function PropertyRequestPage() {
                   />
                 </div>
 
-                {requestCategory === "سكني" && requestType === "Rental" && (
+                {requestCategory === "سكني" && (
                 <div>
                   <Label htmlFor="familyCount" className="text-xs font-medium">
                     {t("residentialSeekers.familyCount")}

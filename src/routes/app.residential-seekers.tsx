@@ -8,12 +8,10 @@ import {
   api,
   resolveApiAssetUrl,
   createPartner,
-  createContributor,
   fetchContributorsLookup,
   uploadRecordDocument,
   type ResidentialSeeker,
   type RequestPropertySuggestion,
-  type ContributorInput,
   type ContributorLookup,
   fetchPartnersLookup,
   type UserDto,
@@ -23,7 +21,6 @@ import {
 import { getFriendlyErrorMessage } from "@/lib/errorUtils";
 import { syncCreated, syncUpdated, syncRemoved } from "@/lib/queryCache";
 import { PartnerDialog } from "@/components/partners/PartnerDialog";
-import { ContributorDialog } from "@/components/contributors/ContributorDialog";
 import { CONTRIBUTOR_CATEGORIES } from "@/lib/contributors";
 import { useAuth } from "@/lib/auth";
 import { todayLocal, todayLocalDdMmYyyy, formatDateTime12h, formatNumber } from "@/lib/format";
@@ -139,6 +136,7 @@ const STATUS_NOT_DONE = "لم يتم";
 // it filters.
 const SEEKER_LISTING_TYPE_RENTAL = "Rental";
 const SEEKER_LISTING_TYPE_SALE = "Sale";
+const SEEKER_LISTING_TYPE_OTHER = "Other";
 const REQUEST_CATEGORY_RESIDENTIAL = "سكني";
 const REQUEST_CATEGORY_COMMERCIAL = "تجاري";
 const FILTER_ALL = "all";
@@ -151,6 +149,7 @@ const FILTER_ALL = "all";
 const SEEKER_LISTING_TYPE_ALIASES: Record<string, string[]> = {
   [SEEKER_LISTING_TYPE_RENTAL]: [SEEKER_LISTING_TYPE_RENTAL, "ايجار", "إيجار"],
   [SEEKER_LISTING_TYPE_SALE]: [SEEKER_LISTING_TYPE_SALE, "بيع"],
+  [SEEKER_LISTING_TYPE_OTHER]: [SEEKER_LISTING_TYPE_OTHER, "اخرى", "أخرى"],
 };
 
 function matchesListingType(value: string | null | undefined, selected: string): boolean {
@@ -424,6 +423,9 @@ function ResidentialSeekersPage() {
       notes?: string;
       partnerType?: string;
       companyName?: string;
+      isContributor?: boolean;
+      contributorCategory?: string;
+      activity?: string;
       photo?: File | null;
     }) => {
       const formData = new FormData();
@@ -438,47 +440,54 @@ function ResidentialSeekersPage() {
       if (vals.notes) formData.append("notes", vals.notes);
       if (vals.partnerType) formData.append("partnerType", vals.partnerType);
       if (vals.companyName) formData.append("companyName", vals.companyName);
+      formData.append("isContributor", String(!!vals.isContributor));
+      if (vals.contributorCategory)
+        formData.append("contributorCategory", vals.contributorCategory);
+      if (vals.activity) formData.append("activity", vals.activity);
       if (vals.photo) formData.append("photo", vals.photo);
-      await createPartner(formData);
+      return await createPartner(formData);
     },
-    onSuccess: (_data, vals) => {
+    onSuccess: async (created, vals) => {
       qc.invalidateQueries({ queryKey: ["partners"] });
       qc.invalidateQueries({ queryKey: ["partners", "lookup"] });
-      toast.success(t("common.success"));
-      setPartnerDialogOpen(false);
-      const createdName = vals.fullName.trim();
-      if (createdName) setPartnerToSelect(createdName);
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
-  const createContributorMut = useMutation({
-    mutationFn: (vals: ContributorInput) => createContributor(vals),
-    onSuccess: (created, vals) => {
       qc.invalidateQueries({ queryKey: ["contributors"] });
       toast.success(t("common.success"));
-      setContributorDialogOpen(false);
-      if (created?.id) {
-        const category = created.category || vals.category;
-        const name = created.name || vals.name;
+      if (vals.isContributor) {
+        setContributorDialogOpen(false);
+        const name = (created?.fullName || vals.fullName).trim();
+        const category = created?.contributorCategory || vals.contributorCategory || "";
+        if (!name || !category) return;
+        let id: string | undefined = created?.id;
+        if (!id) {
+          try {
+            const entries = await qc.fetchQuery<ContributorLookup[]>({
+              queryKey: ["contributors", "lookup", category],
+              queryFn: () => fetchContributorsLookup(category),
+            });
+            id = entries.find((item) => item.name.trim() === name)?.id;
+          } catch {
+            id = undefined;
+          }
+        }
+        if (!id) return;
         const lookupEntry: ContributorLookup = {
-          id: created.id,
+          id,
           name,
           category,
-          contributorType: created.contributorType || vals.contributorType,
+          contributorType: created?.partnerType || vals.partnerType || "فرد",
         };
         qc.setQueryData<ContributorLookup[]>(["contributors", "lookup", category], (prev) => {
-          const rest = (prev ?? []).filter((item) => item.id !== created.id);
+          const rest = (prev ?? []).filter((item) => item.id !== id);
           return [...rest, lookupEntry].sort((a, b) => a.name.localeCompare(b.name));
         });
-        setContributorToSelect({
-          id: created.id,
-          category,
-          name,
-        });
+        setContributorToSelect({ id, category, name });
+      } else {
+        setPartnerDialogOpen(false);
+        const createdName = vals.fullName.trim();
+        if (createdName) setPartnerToSelect(createdName);
       }
     },
-    onError: (e: unknown) => toast.error(getFriendlyErrorMessage(e, t)),
+    onError: (e: Error) => toast.error(e.message),
   });
   const [viewMode, setViewMode] = useViewMode("residential-seekers", auth.user?.username);
 
@@ -1162,6 +1171,7 @@ function ResidentialSeekersPage() {
             options: [
               { value: SEEKER_LISTING_TYPE_RENTAL, label: t("listingType.Rental") },
               { value: SEEKER_LISTING_TYPE_SALE, label: t("listingType.Sale") },
+              { value: SEEKER_LISTING_TYPE_OTHER, label: t("listingType.Other") },
             ],
           },
           {
@@ -1221,6 +1231,7 @@ function ResidentialSeekersPage() {
             options: [
               { value: SEEKER_LISTING_TYPE_RENTAL, label: t("listingType.Rental") },
               { value: SEEKER_LISTING_TYPE_SALE, label: t("listingType.Sale") },
+              { value: SEEKER_LISTING_TYPE_OTHER, label: t("listingType.Other") },
             ],
             onSelect: (value) => setUrlState({ listingType: value, page: 1 }),
           },
@@ -1568,13 +1579,14 @@ function ResidentialSeekersPage() {
         onSubmit={(vals) => createPartnerMut.mutate(vals)}
       />
 
-      <ContributorDialog
+      <PartnerDialog
         open={contributorDialogOpen}
         onOpenChange={setContributorDialogOpen}
-        contributor={null}
-        defaultCategory={contributorDialogCategory}
-        submitting={createContributorMut.isPending}
-        onSubmit={(vals) => createContributorMut.mutate(vals)}
+        partner={null}
+        defaultIsContributor
+        defaultContributorCategory={contributorDialogCategory}
+        submitting={createPartnerMut.isPending}
+        onSubmit={(vals) => createPartnerMut.mutate({ ...vals, isContributor: true })}
       />
 
       <ConfirmDialog
@@ -1692,12 +1704,24 @@ function ResidentialSeekerDialog({
   const [contributorFallbackName, setContributorFallbackName] = useState(
     seeker?.contributorName ?? "",
   );
+  const contributorNameRef = useRef(seeker?.contributorName ?? "");
 
   useEffect(() => {
     if (!open || !contributorToSelect) return;
+    const previousName = contributorNameRef.current;
+    const nextName = contributorToSelect.name;
+    contributorNameRef.current = nextName;
     setContributorCategory(contributorToSelect.category);
     setContributorId(contributorToSelect.id);
-    setContributorFallbackName(contributorToSelect.name);
+    setContributorFallbackName(nextName);
+    setSourceChannelValue((prev) => {
+      let updated =
+        previousName && previousName !== nextName
+          ? prev.filter((item) => item !== previousName)
+          : prev;
+      if (nextName && !updated.includes(nextName)) updated = [...updated, nextName];
+      return updated;
+    });
     onContributorSelected?.();
   }, [open, contributorToSelect, onContributorSelected]);
 
@@ -1830,28 +1854,25 @@ function ResidentialSeekerDialog({
               readOnly={readOnly}
             />
           ) : (
-            <div className="space-y-2">
-              <div className="flex items-end gap-2">
-                <div className="flex-1">
-                  <SourceChannelField
-                    label={t("residentialSeekers.sourceChannel")}
-                    value={sourceChannelValue}
-                    onValueChange={setSourceChannelValue}
-                  />
-                </div>
-                {isAdmin && (
+            <SourceChannelField
+              label={t("residentialSeekers.sourceChannel")}
+              value={sourceChannelValue}
+              onValueChange={setSourceChannelValue}
+              action={
+                isAdmin ? (
                   <Button
                     type="button"
                     variant="outline"
-                    className="h-10 shrink-0 gap-1"
+                    size="sm"
+                    className="h-7 shrink-0 gap-1 px-2 text-xs"
                     onClick={onAddPartner}
                   >
-                    <Plus className="h-4 w-4" />
+                    <Plus className="h-3.5 w-3.5" />
                     {t("common.add")}
                   </Button>
-                )}
-              </div>
-            </div>
+                ) : undefined
+              }
+            />
           )}
         </div>
       </div>
@@ -1920,6 +1941,7 @@ function ResidentialSeekerDialog({
             options={[
               { value: "Rental", label: t("listingType.Rental") },
               { value: "Sale", label: t("listingType.Sale") },
+              { value: SEEKER_LISTING_TYPE_OTHER, label: t("listingType.Other") },
             ]}
           />
           <SelectField
@@ -1951,7 +1973,7 @@ function ResidentialSeekerDialog({
               }))}
             />
           </div>
-          {listingType === "Rental" && requestCategory === REQUEST_CATEGORY_RESIDENTIAL && (
+          {requestCategory === REQUEST_CATEGORY_RESIDENTIAL && (
             <TextField
               id="roomCount"
               label={t("residentialSeekers.roomCount")}
@@ -1961,24 +1983,7 @@ function ResidentialSeekerDialog({
               min={1}
             />
           )}
-          <ContributorField
-            category={contributorCategory}
-            value={contributorId}
-            fallbackName={contributorFallbackName}
-            readOnly={readOnly}
-            canAdd={canAddContributor && !!onAddContributor}
-            onCategoryChange={(value) => {
-              setContributorCategory(value);
-              setContributorId("");
-              setContributorFallbackName("");
-            }}
-            onValueChange={(value) => {
-              setContributorId(value);
-              setContributorFallbackName("");
-            }}
-            onAdd={() => onAddContributor?.(contributorCategory)}
-          />
-          {listingType === "Rental" && requestCategory === "سكني" && (
+          {requestCategory === REQUEST_CATEGORY_RESIDENTIAL && (
             <TextField
               id="familyCount"
               label={t("residentialSeekers.familyCount")}
@@ -1986,6 +1991,41 @@ function ResidentialSeekerDialog({
               readOnly={readOnly}
               type="number"
               min={1}
+            />
+          )}
+          {listingType === SEEKER_LISTING_TYPE_OTHER && (
+            <ContributorField
+              category={contributorCategory}
+              value={contributorId}
+              fallbackName={contributorFallbackName}
+              readOnly={readOnly}
+              canAdd={canAddContributor && !!onAddContributor}
+              onCategoryChange={(value) => {
+                const previousName = contributorNameRef.current;
+                contributorNameRef.current = "";
+                setContributorCategory(value);
+                setContributorId("");
+                setContributorFallbackName("");
+                if (previousName) {
+                  setSourceChannelValue((prev) => prev.filter((item) => item !== previousName));
+                }
+              }}
+              onValueChange={(value, name) => {
+                const previousName = contributorNameRef.current;
+                const nextName = value ? name : "";
+                contributorNameRef.current = nextName;
+                setContributorId(value);
+                setContributorFallbackName(nextName);
+                setSourceChannelValue((prev) => {
+                  let updated =
+                    previousName && previousName !== nextName
+                      ? prev.filter((item) => item !== previousName)
+                      : prev;
+                  if (nextName && !updated.includes(nextName)) updated = [...updated, nextName];
+                  return updated;
+                });
+              }}
+              onAdd={() => onAddContributor?.(contributorCategory)}
             />
           )}
           {listingType === "Rental" && requestCategory === "تجاري" && (
@@ -2464,7 +2504,7 @@ function ContributorField({
   readOnly: boolean;
   canAdd: boolean;
   onCategoryChange: (value: string) => void;
-  onValueChange: (value: string) => void;
+  onValueChange: (value: string, name: string) => void;
   onAdd: () => void;
 }) {
   const { t } = useTranslation();
@@ -2514,7 +2554,12 @@ function ContributorField({
         </Select>
         <Select
           value={value || EMPTY_SELECT_VALUE}
-          onValueChange={(next) => onValueChange(next === EMPTY_SELECT_VALUE ? "" : next)}
+          onValueChange={(next) => {
+            const selected = next === EMPTY_SELECT_VALUE ? "" : next;
+            const picked = contributors.find((c) => c.id === selected);
+            const name = picked?.name ?? (selected && selected === value ? fallbackName : "");
+            onValueChange(selected, name);
+          }}
           disabled={readOnly || !category || isLoading}
         >
           <SelectTrigger aria-label={t("residentialSeekers.contributor")}>
@@ -2546,10 +2591,12 @@ function SourceChannelField({
   value,
   label,
   onValueChange,
+  action,
 }: {
   value: string[];
   label: string;
   onValueChange: (value: string[]) => void;
+  action?: React.ReactNode;
 }) {
   const { data } = useQuery({ queryKey: ["partners", "lookup"], queryFn: fetchPartnersLookup });
   const partners = data ?? [];
@@ -2562,6 +2609,7 @@ function SourceChannelField({
     <MultiComboboxField
       id="sourceChannel"
       label={label}
+      labelAction={action}
       value={value}
       onValueChange={onValueChange}
       options={partnerOptions.map((partner) => ({ value: partner.fullName, label: partner.fullName }))}
