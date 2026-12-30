@@ -125,6 +125,7 @@ export function isCurrentPathAccessible(
   screenPermissions: string[] = [],
 ): boolean {
   if (role === "Admin") return true;
+  if (role === "Employee" && normalizePath(pathname) === "/app") return true;
   const item = getNavItemForPathname(pathname);
   return !item || isNavItemVisible(item, role, screenPermissions);
 }

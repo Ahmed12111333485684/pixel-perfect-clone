@@ -795,6 +795,9 @@ const en = {
   dashboard: {
     title: "Analytics Dashboard",
     subtitle: "Real-time insights across your portfolio",
+    welcomeTitle: "Quick access",
+    welcomeSubtitle: "Choose a screen to get started.",
+    welcomeEmpty: "No screens are available for your account yet.",
     properties: "Properties",
     owners: "Owners",
     leads: "Open leads",
@@ -2084,6 +2087,9 @@ const ar = {
   dashboard: {
     title: "لوحة التحليلات",
     subtitle: "رؤى لحظية لمحفظتك العقارية",
+    welcomeTitle: "الوصول السريع",
+    welcomeSubtitle: "اختر الشاشة التي تريد الانتقال إليها.",
+    welcomeEmpty: "لا توجد شاشات متاحة لحسابك حالياً.",
     properties: "العقارات",
     owners: "الملاك",
     leads: "عملاء مفتوحون",

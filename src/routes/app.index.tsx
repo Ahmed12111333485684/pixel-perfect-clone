@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useMemo, useState, type ReactNode } from "react";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useAuth } from "@/lib/auth";
+import { getVisibleNavItems } from "@/lib/navigation";
 import { api, type DashboardSummary } from "@/lib/api";
 import { PageHeader, ErrorBlock } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -38,8 +40,59 @@ import {
 } from "recharts";
 
 export const Route = createFileRoute("/app/")({
-  component: Dashboard,
+  component: AppHome,
 });
+
+function AppHome() {
+  const auth = useAuth();
+  const role = auth.user?.role;
+  const permissions = auth.user?.screenPermissions ?? [];
+  if (role === "Employee" && !permissions.includes("/app")) {
+    return <EmployeeWelcome />;
+  }
+  return <Dashboard />;
+}
+
+function EmployeeWelcome() {
+  const auth = useAuth();
+  const { t } = useTranslation();
+  const items = getVisibleNavItems(
+    auth.user?.role,
+    auth.user?.screenPermissions ?? [],
+  ).filter((item) => item.to !== "/app");
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={t("dashboard.welcomeTitle")}
+        subtitle={t("dashboard.welcomeSubtitle")}
+      />
+      {items.length === 0 ? (
+        <div className="rounded-xl border border-border bg-card p-8 text-center text-muted-foreground">
+          {t("dashboard.welcomeEmpty")}
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {items.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                className="group flex items-center gap-4 rounded-2xl border border-border bg-card p-5 shadow-card transition-all hover:-translate-y-0.5 hover:border-gold/40 hover:shadow-elegant"
+              >
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground transition-colors group-hover:bg-gold-gradient group-hover:text-gold-foreground">
+                  <Icon className="h-5 w-5" />
+                </span>
+                <span className="font-display text-base font-semibold">{t(item.label)}</span>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 type Period = "7d" | "30d" | "90d" | "12m";
 
