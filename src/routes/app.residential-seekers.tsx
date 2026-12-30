@@ -1903,14 +1903,6 @@ function ResidentialSeekerDialog({
                 defaultValue={seeker?.profession}
                 readOnly={readOnly}
               />
-              <TextField
-                id="familyCount"
-                label={t("residentialSeekers.familyCount")}
-                defaultValue={seeker?.familyCount}
-                readOnly={readOnly}
-                type="number"
-                min={1}
-              />
             </>
           )}
         </div>
@@ -1986,6 +1978,16 @@ function ResidentialSeekerDialog({
             }}
             onAdd={() => onAddContributor?.(contributorCategory)}
           />
+          {listingType === "Rental" && requestCategory === "سكني" && (
+            <TextField
+              id="familyCount"
+              label={t("residentialSeekers.familyCount")}
+              defaultValue={seeker?.familyCount}
+              readOnly={readOnly}
+              type="number"
+              min={1}
+            />
+          )}
           {listingType === "Rental" && requestCategory === "تجاري" && (
             <>
               <TextField
